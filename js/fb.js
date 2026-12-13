@@ -1,0 +1,52 @@
+// Firebase connection. The SDK is loaded straight from Google's CDN (no build step).
+// Version pinned on purpose: change all three URLs together.
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  sendPasswordResetEmail, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, updateProfile,
+} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
+import {
+  getFirestore, doc, getDoc, getDocs, collection, writeBatch, setDoc, updateDoc, onSnapshot, serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.js';
+
+export const configured = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
+export const app = configured ? initializeApp(firebaseConfig) : null;
+export const auth = app ? getAuth(app) : null;
+export const db = app ? getFirestore(app) : null;
+
+export {
+  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, updateProfile,
+  doc, getDoc, getDocs, collection, writeBatch, setDoc, updateDoc, onSnapshot, serverTimestamp,
+};
+
+/** A random invite code (URL-safe, 22 characters). */
+export function newCode() {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Plain-English messages for the Firebase errors people actually hit. */
+export function friendly(e) {
+  const code = e?.code || '';
+  const map = {
+    'auth/invalid-credential': 'That email and password don\'t match. Check them, or use "Forgot password?".',
+    'auth/wrong-password': 'That email and password don\'t match.',
+    'auth/user-not-found': 'No account with that email. Use "Create account" first.',
+    'auth/email-already-in-use': 'There is already an account with that email. Sign in instead (or use "Forgot password?").',
+    'auth/weak-password': 'Pick a password of at least 6 characters.',
+    'auth/invalid-email': 'That doesn\'t look like an email address.',
+    'auth/missing-password': 'Enter your password.',
+    'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
+    'auth/network-request-failed': 'No connection. Check your internet and try again.',
+    'auth/popup-closed-by-user': 'The Google window was closed before signing in.',
+    'auth/cancelled-popup-request': 'The Google window was closed before signing in.',
+    'auth/unauthorized-domain': 'This web address isn\'t allowed to sign in yet. The admin needs to add it in Firebase (Authentication -> Settings -> Authorized domains).',
+    'auth/operation-not-allowed': 'This sign-in method isn\'t turned on yet. The admin needs to enable it in Firebase (Authentication -> Sign-in method).',
+    'permission-denied': 'The server said no to that. If you used an invite link, it may be out of date: ask the manager for a new one.',
+    'unavailable': 'Can\'t reach the server. Check your connection and try again.',
+  };
+  return map[code] || e?.message || String(e);
+}

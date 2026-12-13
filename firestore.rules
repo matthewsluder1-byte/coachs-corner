@@ -1,0 +1,115 @@
+rules_version = '2';
+
+// Coach's Corner security rules. These run on Google's servers, so the web page cannot get around them.
+// Paste this whole file into Firebase console -> Firestore Database -> Rules, then Publish.
+//
+// Phase 1: accounts.
+//   settings/public   { name, setupDone }               any signed-in person (tells the page the pool exists)
+//   settings/pool     { name, season, ownerUid, ... }    active members
+//   settings/invite   { code }                           manager/admin only; checked here when someone joins
+//   users/{uid}       { name, email, role, status, ... } the person themself, plus manager/admin
+//
+// Roles: player | manager | admin.  Status: pending | active | removed.
+// The very first person to run setup (settings/pool does not exist yet) becomes the admin.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myUserPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(myUserPath()).data; }
+    function isMember() { return signedIn() && exists(myUserPath()) && me().status == 'active'; }
+    function isManager() { return isMember() && me().role in ['manager', 'admin']; }
+    function isAdmin() { return isMember() && me().role == 'admin'; }
+
+    // True while running the one-time setup batch: no pool yet, and the batch makes this person its owner.
+    function claimingPool() {
+      return signedIn()
+        && !exists(/databases/$(database)/documents/settings/pool)
+        && getAfter(/databases/$(database)/documents/settings/pool).data.ownerUid == request.auth.uid
+        && getAfter(myUserPath()).data.role == 'admin';
+    }
+
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function validName(n) { return n is string && n.size() >= 2 && n.size() <= 60; }
+
+    // ---------- settings ----------
+    match /settings/public {
+      allow read: if signedIn();
+      allow create: if claimingPool()
+        && request.resource.data.keys().hasOnly(['name', 'setupDone'])
+        && request.resource.data.setupDone == true;
+      allow update: if isAdmin() && onlyChanged(['name']);
+    }
+
+    match /settings/pool {
+      allow read: if isMember();
+      allow create: if claimingPool()
+        && request.resource.data.keys().hasOnly(['name', 'season', 'ownerUid', 'createdAt'])
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && onlyChanged(['name', 'season', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /settings/invite {
+      allow read: if isManager();
+      allow create: if claimingPool()
+        && request.resource.data.keys().hasOnly(['code', 'updatedAt', 'updatedBy'])
+        && request.resource.data.code is string && request.resource.data.code.size() >= 16;
+      allow update: if isManager()
+        && request.resource.data.keys().hasOnly(['code', 'updatedAt', 'updatedBy'])
+        && request.resource.data.code is string && request.resource.data.code.size() >= 16
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isManager());
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'status', 'inviteCode', 'provider', 'createdAt'])
+        && validName(request.resource.data.name)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && (
+          // Joining with the current invite code: always a pending player.
+          (request.resource.data.role == 'player' && request.resource.data.status == 'pending'
+            && exists(/databases/$(database)/documents/settings/invite)
+            && request.resource.data.inviteCode == get(/databases/$(database)/documents/settings/invite).data.code)
+          ||
+          // One-time setup: the person creating the pool is its admin.
+          (request.resource.data.role == 'admin' && request.resource.data.status == 'active'
+            && request.resource.data.inviteCode == ''
+            && !exists(/databases/$(database)/documents/settings/pool)
+            && getAfter(/databases/$(database)/documents/settings/pool).data.ownerUid == request.auth.uid)
+        );
+
+      allow update: if signedIn() && request.resource.data.updatedAt == request.time && (
+        // Anyone may change their own display name.
+        (request.auth.uid == uid && onlyChanged(['name', 'updatedAt']) && validName(request.resource.data.name))
+        ||
+        // Manager: approve, remove or restore players (never an admin or themself).
+        (isManager() && request.auth.uid != uid && resource.data.role != 'admin'
+          && onlyChanged(['status', 'statusBy', 'statusAt', 'updatedAt'])
+          && request.resource.data.status in ['pending', 'active', 'removed']
+          && request.resource.data.statusBy == request.auth.uid
+          && request.resource.data.statusAt == request.time)
+        ||
+        // Admin: also change roles, for anyone but themself.
+        (isAdmin() && request.auth.uid != uid
+          && onlyChanged(['role', 'status', 'statusBy', 'statusAt', 'updatedAt'])
+          && request.resource.data.role in ['player', 'manager', 'admin']
+          && request.resource.data.status in ['pending', 'active', 'removed'])
+      );
+
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // Everything else is closed until a later phase opens it.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

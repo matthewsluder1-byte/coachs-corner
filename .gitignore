@@ -1,0 +1,8 @@
+.claude/settings.local.json
+Thumbs.db
+.DS_Store
+
+# Real pool members' names (2026 grid): kept on this computer only, never published
+tests/fixtures/grid-2026-w10-thu.txt
+tests/fixtures/standings-2026-w12.txt
+tests/parser.test.js

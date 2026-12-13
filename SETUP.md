@@ -1,0 +1,73 @@
+# Coach's Corner: one-time setup
+
+About 20 minutes. Everything here is free and needs no credit card. Steps 1–6 happen in your browser;
+tell me when they're done and I'll do step 7.
+
+## 1. GitHub repository (the website)
+
+1. Go to https://github.com/new while signed in as `matthewsluder1-byte`.
+2. Repository name: **`coachs-corner`**. Leave it **Public** (free GitHub Pages needs a public repo; the code is
+   public, but the pool's data lives in Firebase behind sign-in). Don't add a README.
+3. Click **Create repository**.
+
+## 2. Firebase project
+
+1. Go to https://console.firebase.google.com and sign in with your Google account.
+2. **Create a project** → name it **Coachs Corner** → turn **off** Google Analytics (not needed) → **Create project**.
+3. It starts on the free **Spark** plan. Don't upgrade.
+
+## 3. Sign-in methods
+
+1. Left menu: **Build → Authentication** → **Get started**.
+2. **Sign-in method** tab:
+   - **Email/Password** → Enable (leave "Email link" off) → Save.
+   - **Google** → Enable → pick your email as the support email → Save.
+3. **Settings** tab → **Authorized domains** → **Add domain** → `matthewsluder1-byte.github.io`.
+   (`localhost` is already there, for testing on this computer.)
+4. Optional: **Templates** tab → Password reset → set the sender name to **Coach's Corner**.
+
+## 4. Connect the website to Firebase
+
+1. Gear icon (top left) → **Project settings** → **General** → **Your apps** → the **web** icon (`</>`).
+2. App nickname: **Coach's Corner**. Leave "Firebase Hosting" unchecked → **Register app**.
+3. It shows a `firebaseConfig = { apiKey: ..., authDomain: ..., ... }` block. Paste that block to me in chat
+   (or put the values into `js/firebase-config.js` yourself). These values are **not secrets**: every visitor's
+   browser gets them, and the security rules decide what anyone can do.
+
+## 5. Database
+
+1. Left menu: **Build → Firestore Database** → **Create database**.
+2. Location: **nam5 (United States)**. This can't be changed later.
+3. Choose **Start in production mode** (everything locked) → **Create**.
+
+## 6. Security rules
+
+1. In Firestore Database, open the **Rules** tab.
+2. Delete what's there, paste the whole contents of [`firestore.rules`](firestore.rules), and click **Publish**.
+3. Every time `firestore.rules` changes in a later phase, repeat this step (I'll tell you when).
+
+## 7. Publish the site (I do this)
+
+I connect this folder to the new repository and push it. Then, in the repository on GitHub:
+**Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder `/ (root)` → Save.**
+A minute or two later the site is at **https://matthewsluder1-byte.github.io/coachs-corner/**.
+
+## 8. Become the admin
+
+1. Open **https://matthewsluder1-byte.github.io/coachs-corner/?setup** (note the `?setup`).
+2. Sign in (Google or create an email account), then click **Create the pool**. You're now the admin.
+   This works only once: after that, the setup screen never shows again.
+
+## 9. Try joining as a player
+
+1. Open the **Members** tab → **Copy** the invite link.
+2. In a private/incognito window (or on your phone), open the link and sign up with a *different* email.
+   You'll see "waiting for approval".
+3. Back in your own window, reload **Members** → **Approve**. The other window opens the app by itself.
+
+Later, the manager gets made a **Manager** on the Members tab (admins see a role menu next to each person).
+
+## Keeping an eye on the free limits
+
+Firebase console → Firestore Database → **Usage** shows reads per day. The free limit is 50,000 reads a day;
+Coach's Corner is designed to stay well under it (see PLAN.md, "The read budget").
