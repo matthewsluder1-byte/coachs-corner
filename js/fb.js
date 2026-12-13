@@ -4,21 +4,39 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.6.0/firebas
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, updateProfile,
+  connectAuthEmulator,
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocs, collection, writeBatch, setDoc, updateDoc, onSnapshot, serverTimestamp,
+  query, where, Timestamp, connectFirestoreEmulator, disableNetwork, enableNetwork,
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
+// Local testing: http://localhost:8788/?emu uses the Firebase emulators on this computer (npm run emulators)
+// instead of the real project, so test accounts and test picks never touch the real pool.
+const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+let emuFlag = false;
+try {
+  if (onLocalhost && new URLSearchParams(location.search).has('emu')) sessionStorage.setItem('cc.emu', '1');
+  emuFlag = onLocalhost && sessionStorage.getItem('cc.emu') === '1';
+} catch { /* private mode */ }
+export const usingEmulator = emuFlag;
+
 export const configured = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
-export const app = configured ? initializeApp(firebaseConfig) : null;
+const cfg = usingEmulator ? { ...firebaseConfig, apiKey: 'demo-key', projectId: 'demo-coachs-corner', authDomain: 'localhost' } : firebaseConfig;
+export const app = configured ? initializeApp(cfg) : null;
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
+if (usingEmulator && app) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
 
 export {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, updateProfile,
   doc, getDoc, getDocs, collection, writeBatch, setDoc, updateDoc, onSnapshot, serverTimestamp,
+  query, where, Timestamp, disableNetwork, enableNetwork,
 };
 
 /** A random invite code (URL-safe, 22 characters). */

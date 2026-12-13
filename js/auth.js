@@ -66,7 +66,9 @@ export function gate(onReady, onChange = () => {}) {
       return;
     }
     shell(root, '<p class="muted">Loading…</p>');
-    unsub = onSnapshot(doc(db, 'users', user.uid), async snap => {
+    unsub = onSnapshot(doc(db, 'users', user.uid), { includeMetadataChanges: true }, async snap => {
+      // Wait until the server has it (right after setup or joining, the first copy is only on this device).
+      if (snap.metadata.hasPendingWrites) return;
       if (snap.exists()) {
         const me = { uid: user.uid, ...snap.data() };
         if (me.status === 'active') {
@@ -252,12 +254,14 @@ function showSetup(root, user) {
       b.set(doc(db, 'settings', 'pool'), { name: POOL_NAME, season: 2027, ownerUid: user.uid, createdAt: serverTimestamp() });
       b.set(doc(db, 'settings', 'public'), { name: POOL_NAME, setupDone: true });
       b.set(doc(db, 'settings', 'invite'), { code: newCode(), updatedAt: serverTimestamp(), updatedBy: user.uid });
+      b.set(doc(db, 'settings', 'roster'), { names: { [user.uid]: n } });
       b.set(doc(db, 'users', user.uid), {
         name: n, email: user.email, role: 'admin', status: 'active', inviteCode: '',
         provider: user.providerData?.[0]?.providerId || 'password', createdAt: serverTimestamp(),
       });
       await b.commit();
-      history.replaceState(null, '', location.pathname);
+      const p = new URLSearchParams(location.search); p.delete('setup');
+      history.replaceState(null, '', location.pathname + (p.toString() ? `?${p}` : ''));
     } catch (e) {
       form.querySelector('button').disabled = false;
       msg.hidden = false;
@@ -298,7 +302,12 @@ function mountAccount(me) {
       const n = f.name.value.trim().replace(/\s+/g, ' ');
       const m = dlg.querySelector('#acctMsg');
       if (n.length < 2 || n.length > 60) { m.hidden = false; m.textContent = 'Between 2 and 60 characters.'; return; }
-      try { await updateDoc(doc(db, 'users', me.uid), { name: n, updatedAt: serverTimestamp() }); dlg.close(); }
+      try {
+        await updateDoc(doc(db, 'users', me.uid), { name: n, updatedAt: serverTimestamp() });
+        // The name other players see. If the list doesn't exist yet, the next Members visit creates it.
+        await updateDoc(doc(db, 'settings', 'roster'), { [`names.${me.uid}`]: n }).catch(() => {});
+        dlg.close();
+      }
       catch (e) { m.hidden = false; m.textContent = friendly(e); }
     };
     dlg.showModal();

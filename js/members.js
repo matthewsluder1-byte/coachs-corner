@@ -1,6 +1,19 @@
 // Members page (manager and admin): invite link, approvals, roles, removing and restoring players.
 // One read of the users list per visit; every change updates the list in place without re-reading.
-import { db, doc, getDoc, getDocs, collection, updateDoc, serverTimestamp, newCode, friendly } from './fb.js';
+import { db, doc, getDoc, getDocs, setDoc, collection, updateDoc, serverTimestamp, newCode, friendly } from './fb.js';
+
+/**
+ * Keeps settings/roster (the names every member can see) in step with approved members.
+ * Names of removed players stay, so their old picks still show a name.
+ */
+async function syncRoster(users) {
+  const ref = doc(db, 'settings', 'roster');
+  const s = await getDoc(ref);
+  const names = s.exists() ? { ...(s.data().names || {}) } : {};
+  let changed = !s.exists();
+  for (const u of users) if (u.status === 'active' && names[u.uid] !== u.name) { names[u.uid] = u.name; changed = true; }
+  if (changed) await setDoc(ref, { names });
+}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ROLE = { player: 'Player', manager: 'Manager', admin: 'Admin' };
@@ -29,6 +42,7 @@ export async function renderMembers(v, me) {
     v.innerHTML = `<p class="err">Couldn't load members: ${esc(friendly(e))}</p>`;
     return;
   }
+  syncRoster(users).catch(() => { /* retried on the next visit */ });
   const inviteUrl = () => `${location.origin}${location.pathname}?join=${encodeURIComponent(invite)}`;
   let flash = '';
 
@@ -103,6 +117,7 @@ export async function renderMembers(v, me) {
       try {
         await updateDoc(doc(db, 'users', u.uid), { status, statusBy: me.uid, statusAt: serverTimestamp(), updatedAt: serverTimestamp() });
         u.status = status;
+        if (status === 'active') syncRoster(users).catch(() => {});
         flash = status === 'active' ? `${u.name} can now use the pool.` : `${u.name} removed.`;
         draw();
       } catch (e) { b.disabled = false; err(e); }

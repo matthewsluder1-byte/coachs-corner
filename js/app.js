@@ -14,11 +14,12 @@ import { analystRecord, AGENT_NAMES } from './mypicks.js';
 import { seasonOdds, calibrate } from './seasonodds.js';
 import { gate } from './auth.js';
 import { renderMembers } from './members.js';
+import { renderPick } from './pickui.js';
 
 const S = {
   config: null, roster: [], index: null,
   season: null, currentWeek: null, week: null,
-  board: null, weekData: null, tab: 'live', pending: null, timer: null, feedError: null,
+  board: null, weekData: null, tab: 'pick', pending: null, timer: null, feedError: null,
   // Replay mode (?replay=<week>): a finished week played back at a chosen moment. Never saves.
   replay: null,     // { at: ms, real: final board, realWeek }
   savedRoster: null, odds: null, oddsKey: '',
@@ -163,6 +164,7 @@ function render() {
   renderReplayBar();
   const v = $('#view');
   if (S.tab === 'import' && S.replay) v.innerHTML = '<p class="empty">Import is off in replay mode, so test data never gets saved. <a href="./">Exit replay</a> to import.</p>';
+  else if (S.tab === 'pick') renderPick(v, { season: S.season, week: S.week, board: S.board, me: S.me, active: () => S.tab === 'pick' && !S.replay });
   else if (S.tab === 'live') v.innerHTML = renderLive();
   else if (S.tab === 'picks') v.innerHTML = renderPicks();
   else if (S.tab === 'season') renderSeason(v);

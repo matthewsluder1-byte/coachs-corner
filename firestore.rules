@@ -9,6 +9,17 @@ rules_version = '2';
 //   settings/invite   { code }                           manager/admin only; checked here when someone joins
 //   users/{uid}       { name, email, role, status, ... } the person themself, plus manager/admin
 //
+//   settings/roster   { names: {uid: name} }             active members (one read gives every player's name)
+//
+// Phase 2: picks.
+//   weeks/{season-week}   { season, week, games: [...], groups: {groupId: {lockAt, games: [gameIds], label}},
+//                           tiebreakGameId, tiebreakGroup, ... }        written by manager/admin ("open the week")
+//   weeks/{wid}/entries/{uid_groupId}
+//                         { uid, group, lockAt, picks: {gameId: team}, tiebreak, updatedAt }
+//     A "group" is every game that locks at the same moment (e.g. the Thursday game; all Sunday + Monday games).
+//     - You write only your own entry, only before its lock (Google's clock), only for that group's games.
+//     - Before the lock, only you can read it. After the lock, every active member can.
+//
 // Roles: player | manager | admin.  Status: pending | active | removed.
 // The very first person to run setup (settings/pool does not exist yet) becomes the admin.
 
@@ -105,6 +116,56 @@ service cloud.firestore {
       );
 
       allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // ---------- names everyone can see ----------
+    match /settings/roster {
+      allow read: if isMember();
+      allow create: if (isManager() || claimingPool()) && request.resource.data.keys().hasOnly(['names']);
+      allow update: if request.resource.data.keys().hasOnly(['names']) && (
+        isManager()
+        ||
+        // Anyone active may change their own name, and only their own.
+        (isMember()
+          && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid])
+          && validName(request.resource.data.names[request.auth.uid]))
+      );
+    }
+
+    // ---------- weeks and picks ----------
+    match /weeks/{wid} {
+      allow read: if isMember();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['season', 'week', 'seasonType', 'games', 'groups', 'tiebreakGameId',
+                                                   'tiebreakGroup', 'openedBy', 'openedAt', 'updatedAt'])
+        && request.resource.data.groups is map
+        && request.resource.data.games is list
+        && request.resource.data.updatedAt == request.time;
+
+      match /entries/{eid} {
+        function week() { return get(/databases/$(database)/documents/weeks/$(wid)).data; }
+        function newEntry() { return request.resource.data; }
+        function group() { return week().groups[newEntry().group]; }
+
+        // Your own entries any time; everyone's once that group has locked.
+        allow read: if isMember() && (resource.data.uid == request.auth.uid || resource.data.lockAt <= request.time);
+
+        allow create, update: if isMember()
+          && eid == request.auth.uid + '_' + newEntry().group
+          && newEntry().uid == request.auth.uid
+          && newEntry().keys().hasOnly(['uid', 'group', 'lockAt', 'picks', 'tiebreak', 'updatedAt'])
+          && newEntry().group in week().groups
+          && newEntry().lockAt == group().lockAt          // can't claim a later lock than the week says
+          && request.time < group().lockAt                // the server's clock, not the phone's
+          && newEntry().picks is map
+          && newEntry().picks.keys().hasOnly(group().games)
+          && newEntry().updatedAt == request.time
+          && (newEntry().get('tiebreak', null) == null
+              || (newEntry().tiebreak is int && newEntry().tiebreak >= 0 && newEntry().tiebreak <= 200
+                  && newEntry().group == week().tiebreakGroup));
+
+        allow delete: if false;
+      }
     }
 
     // Everything else is closed until a later phase opens it.

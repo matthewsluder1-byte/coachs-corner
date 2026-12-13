@@ -449,3 +449,42 @@ body.gated .top, body.gated .tabs, body.gated main, body.gated .replaybar { disp
 .mrow .who span { overflow: hidden; text-overflow: ellipsis; }
 .mrow .acts { display: flex; gap: 8px; align-items: center; }
 .mrow .acts button { padding: 7px 12px; }
+
+/* ---------- Pick tab (Phase 2) ---------- */
+.pk-wrap { display: grid; gap: 14px; }
+.pk-progress { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+.pk-progress .meter { margin: 10px 0 4px; }
+.pk-need { margin: 8px 0 0; color: var(--warn); font-weight: 600; font-size: 13.5px; }
+.pk-group { display: grid; gap: 10px; }
+.pk-ghead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px 0; }
+.pk-ghead > div { display: grid; gap: 2px; }
+.pk-game { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: grid; gap: 10px; }
+.pk-game.need { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.pk-game.locked { opacity: .92; }
+.pk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; }
+.pk-meta .live { color: var(--live); font-weight: 700; }
+.pk-teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 8px; }
+.pk-at { align-self: center; color: var(--muted); font-size: 12px; }
+.pk-team { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line-2); background: var(--surface-3); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.pk-team:hover:not(:disabled) { border-color: var(--accent); }
+.pk-team.on { border-color: var(--accent); background: var(--accent-soft); }
+.pk-team:disabled { cursor: default; }
+.pk-team:disabled:not(.on) { opacity: .6; }
+.pk-team img { flex: none; }
+.pk-team .nm { display: grid; min-width: 0; }
+.pk-team .nm .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-team .sc { margin-left: auto; font-weight: 800; font-size: 18px; }
+.pk-team .res { font-weight: 800; }
+.pk-team .res.ok { color: var(--ok); } .pk-team .res.bad { color: var(--bad); }
+.pk-tb { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-size: 13.5px; }
+.pk-tb input { width: 96px; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text); }
+.pk-pool summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+.pk-pool p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; }
+.pk-open ul { margin: 6px 0 10px; padding-left: 20px; }
+.pk-open h2 { margin: 0 0 6px; font-size: 17px; color: var(--text); }
+.chip.okchip { background: var(--ok-bg); border-color: transparent; color: var(--ok); }
+.chip.badchip { background: var(--bad-bg); border-color: transparent; color: var(--bad); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+.chip.lockchip { background: var(--surface-3); color: var(--muted); }
+.badtext { color: var(--bad); margin: 0; }
+button.primary:disabled { opacity: .6; cursor: default; }
+@media (max-width: 420px) { .pk-team .nm .small { display: none; } .pk-team img { width: 28px; height: 28px; } }
