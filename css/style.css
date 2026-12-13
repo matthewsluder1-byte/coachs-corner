@@ -45,6 +45,7 @@
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }   /* the hidden attribute always wins over a class's display */
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
@@ -414,6 +415,7 @@ table.list td select { max-width: 220px; }
 /* ---------- Sign-in gate and account (Phase 1) ---------- */
 body.gated .top, body.gated .tabs, body.gated main, body.gated .replaybar { display: none !important; }
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.gate[hidden] { display: none; }
 .authbox { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 26px 22px 20px; box-shadow: var(--shadow); }
 .authbox h2 { margin-top: 0; }
 .authbrand { margin: 0 0 18px; justify-content: center; font-size: 21px; }
