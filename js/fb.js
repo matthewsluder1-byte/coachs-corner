@@ -63,7 +63,7 @@ export function friendly(e) {
     'auth/cancelled-popup-request': 'The Google window was closed before signing in.',
     'auth/unauthorized-domain': 'This web address isn\'t allowed to sign in yet. The admin needs to add it in Firebase (Authentication -> Settings -> Authorized domains).',
     'auth/operation-not-allowed': 'This sign-in method isn\'t turned on yet. The admin needs to enable it in Firebase (Authentication -> Sign-in method).',
-    'permission-denied': 'The server said no to that. If you used an invite link, it may be out of date: ask the manager for a new one.',
+    'permission-denied': "The server didn't allow that. Reload and try again; if it keeps happening, tell the admin.",
     'unavailable': 'Can\'t reach the server. Check your connection and try again.',
   };
   return map[code] || e?.message || String(e);
