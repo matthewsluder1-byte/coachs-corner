@@ -1,0 +1,14 @@
+{
+  "name": "coachs-corner",
+  "private": true,
+  "description": "Coach's Corner NFL pick'em. The site itself needs no build; these packages are only for testing the security rules on this computer.",
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project demo-coachs-corner \"node --test tests/rules/\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.37.0"
+  }
+}

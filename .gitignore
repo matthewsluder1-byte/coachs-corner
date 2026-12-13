@@ -6,3 +6,8 @@ Thumbs.db
 tests/fixtures/grid-2026-w10-thu.txt
 tests/fixtures/standings-2026-w12.txt
 tests/parser.test.js
+
+# Test tooling (npm install)
+node_modules/
+firebase-debug.log
+firestore-debug.log
