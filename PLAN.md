@@ -63,6 +63,7 @@ weeks/{season-week}      games [{id, away, home, kickoff, lockAt}], tiebreaker g
                          picks {gameId: team}, Monday-total guess, lockAt, updatedAt,
                          mgr { by, at, audit, picks, tiebreak }: what a manager set, if anything
   status/{uid_group}     which games are picked (never the team), checked against the entry by the rules
+  results                final per-player correct counts, tiebreaker misses, winner(s)
 ledger/{uid}             fee due, payments [{amount, date, note, by}], payouts
 audit/{auto}             every manager-set pick: who, for whom, which games and teams, when (add-only)
 ```
