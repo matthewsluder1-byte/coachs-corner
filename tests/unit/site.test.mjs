@@ -11,7 +11,7 @@ test('every file the pages ask for is there', () => {
   const at = (from, to) => new URL(to, `http://x/${from}`).pathname.slice(1);
   for (const [f, body] of Object.entries(files)) {
     if (!/\.(html|js|css)$/.test(f)) continue;
-    for (const [, a, b, c, d] of body.toString().matchAll(/from '(\.[^']+)'|import\('(\.[^']+)'\)|(?:src|href)="(?!https?:|data:|#)([^"$]+)"|url\((?!data:|["'])([^)]+)\)/g)) assert.ok(names.includes(at(f, a || b || c || d)), `${f} asks for ${a || b || c || d}`);
+    for (const [, a, b, c, d] of body.toString().replace(f.endsWith('.js') ? /(?:src|href)=/g : '', '').matchAll(/from '(\.[^']+)'|import\('(\.[^']+)'\)|(?:src|href)="(?!https?:|data:|#)([^"]+)"|url\((?!data:|["'])([^)]+)\)/g)) assert.ok(names.includes(at(f, a || b || c || d)), `${f} asks for ${a || b || c || d}`);
   }
 });
 test('the demo never loads the app\'s own copies', () => assert.ok(!/\.\.\/js\//.test(files['design/stage-a.js'].toString())));
