@@ -22,7 +22,7 @@ tell me when they're done and I'll do step 7.
 2. **Sign-in method** tab:
    - **Email/Password** → Enable (leave "Email link" off) → Save.
    - **Google** → Enable → pick your email as the support email → Save.
-3. **Settings** tab → **Authorized domains** → **Add domain** → `matthewsluder1-byte.github.io`.
+3. **Settings** tab → **Authorized domains** → **Add domain** → `coachscorner.web.app`.
    (`localhost` is already there, for testing on this computer.)
 4. Optional: **Templates** tab → Password reset → set the sender name to **Coach's Corner**.
 
@@ -48,13 +48,11 @@ tell me when they're done and I'll do step 7.
 
 ## 7. Publish the site (I do this)
 
-I connect this folder to the new repository and push it. Then, in the repository on GitHub:
-**Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder `/ (root)` → Save.**
-A minute or two later the site is at **https://matthewsluder1-byte.github.io/coachs-corner/**.
+I push this folder to GitHub, then publish it to Firebase Hosting. See "The site's address" at the end.
 
 ## 8. Become the site admin
 
-1. Open **https://matthewsluder1-byte.github.io/coachs-corner/?setup** (note the `?setup`).
+1. Open **https://coachscorner.web.app/?setup** (note the `?setup`).
 2. Sign in (Google or create an email account), then click **Set up the site**. You're now the site admin.
    This works only once: after that, the setup screen never shows again.
 3. Under **Start a league**, name your league and click **Create league**. You're its manager.
@@ -95,4 +93,6 @@ pasted in by hand (step 6). Don't run a plain `firebase deploy`, which would pub
 - **What goes public:** only what's listed in `tools/site.mjs`. Tests, tools and planning notes stay out.
 - **Undo a bad update:** Firebase console → **Hosting** → `coachscorner` → release history → **Roll back** on the one before.
 - **Google sign-in** needs the address listed under **Authentication → Settings → Authorized domains** (`coachscorner.web.app`).
+- **The old address** (matthewsluder1-byte.github.io/coachs-corner) forwards here, invite links included. GitHub Pages serves that
+  from the `forward` branch: repository **Settings → Pages → Branch**. Keep that branch as long as old links are around.
 - **Free limits:** Firebase console → **Hosting** → **Usage**. Past them the site pauses; it never costs anything.
