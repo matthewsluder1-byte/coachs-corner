@@ -92,3 +92,5 @@ Firebase Hosting serves the same files at **https://coachscorner.web.app**. It i
 After that, every push to `main` runs the unit tests and updates the site (`.github/workflows/deploy.yml`). To run it
 without a push: **Actions -> Update the site -> Run workflow**. From this computer instead: `npx firebase login` once,
 then `npm run deploy`. Neither one touches the Firestore rules; those are still pasted in by hand (step 6).
+
+Only the files listed in `tools/site.mjs` are published. If the site ever needs a new folder, add it there.

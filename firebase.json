@@ -1,22 +1,11 @@
 {
   "hosting": {
     "site": "coachscorner",
-    "public": ".",
+    "public": "site",
+    "predeploy": "node tools/site.mjs",
     "ignore": [
-      "firebase.json",
-      "firestore.rules",
-      "package.json",
-      "package-lock.json",
       "**/.*",
-      "**/node_modules/**",
-      "*.md",
-      "*.log",
-      "tests/**",
-      "tools/**",
-      "design/index.html",
-      "design/logos.html",
-      "design/logo-fixes.html",
-      "design/shots/**"
+      "**/.*/**"
     ],
     "headers": [
       {

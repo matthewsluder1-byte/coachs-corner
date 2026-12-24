@@ -11,3 +11,7 @@ tests/parser.test.js
 node_modules/
 firebase-debug.log
 firestore-debug.log
+
+# The copy Firebase Hosting publishes (tools/site.mjs makes it)
+site/
+.firebase/
