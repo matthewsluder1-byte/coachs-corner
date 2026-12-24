@@ -12,6 +12,9 @@ async function restartConnection() {
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Is this pick still the one a manager set? (Once the player changes it, it's their own.) */
+const byMgr = (e, id) => !!e.picks[id] && e.mgr?.picks?.[id] === e.picks[id];
+const MARK = ' <span class="tag warn">set by manager</span>';
 const fmtWhen = ms => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const fmtKick = iso => new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -25,7 +28,7 @@ function untilText(ms) {
   return `in ${Math.round(d / 86400e3)} days`;
 }
 
-const blank = () => ({ picks: {}, tiebreak: null });
+const blank = () => ({ picks: {}, tiebreak: null, mgr: null });
 let st = fresh(null);
 let ctx = null, view = null;
 
@@ -82,7 +85,7 @@ function choose(gameId, team) {
   const g = gameById(gameId)?.group;
   if (!g || isLocked(g)) return;
   const c = cur(g);
-  st.pending[g] = { picks: { ...c.picks, [gameId]: team }, tiebreak: c.tiebreak };
+  st.pending[g] = { picks: { ...c.picks, [gameId]: team }, tiebreak: c.tiebreak, mgr: c.mgr };
   queueSave(g, 450);
   draw();
 }
@@ -93,7 +96,7 @@ function setTiebreak(raw) {
   const t = raw.trim() === '' ? null : Number(raw);
   if (t !== null && !(Number.isInteger(t) && t >= 0 && t <= 200)) { st.status[g] = 'bad-tb'; drawStatus(g); return; }
   const c = cur(g);
-  st.pending[g] = { picks: { ...c.picks }, tiebreak: t };
+  st.pending[g] = { picks: { ...c.picks }, tiebreak: t, mgr: c.mgr };
   queueSave(g, 900);
   drawStatus(g);
 }
@@ -110,7 +113,7 @@ async function flush(g) {
   const wid = st.wid;
   st.status[g] = 'saving'; drawStatus(g);
   try {
-    await saveEntry(ctx.season, ctx.week, ctx.me.uid, g, st.week.groups[g].lockAtMs, p.picks, p.tiebreak);
+    await saveEntry(ctx.season, ctx.week, ctx.me.uid, g, st.week.groups[g].lockAtMs, p);
     if (st.wid !== wid) return;
     st.mine[g] = p;
     if (st.pending[g] === p) delete st.pending[g];
@@ -118,9 +121,13 @@ async function flush(g) {
   } catch (e) {
     if (st.wid !== wid) return;
     if (e.code === 'permission-denied') {
-      // Almost always: the group locked (by the server's clock) before this save arrived.
+      // Either a manager set picks since this page loaded, or the group locked (by the server's clock) before this arrived.
+      const latest = await loadMyEntries(ctx.season, ctx.week, ctx.me.uid).catch(() => null);
+      if (st.wid !== wid) return;
+      const changed = latest?.[g]?.mgr && latest[g].mgr.audit !== p.mgr?.audit;
+      if (changed) st.mine[g] = latest[g];
       delete st.pending[g];
-      st.status[g] = 'locked-late';
+      st.status[g] = changed ? 'mgr-changed' : 'locked-late';
     } else {
       st.status[g] = 'error';
       st.msg[g] = friendly(e);
@@ -136,6 +143,7 @@ function statusChip(g) {
   if (s === 'unsaved') return '<span class="chip">Saving…</span>';
   if (s === 'saved') return '<span class="chip okchip">Saved ✓</span>';
   if (s === 'bad-tb') return '<span class="chip badchip">Tiebreaker: a whole number, 0 to 200</span>';
+  if (s === 'mgr-changed') return '<span class="chip badchip">The manager just changed these: check and pick again</span>';
   if (s === 'locked-late') return '<span class="chip badchip">Locked before that change saved</span>';
   if (s === 'error') return `<button type="button" class="chip badchip" data-retry="${esc(g)}">Not saved: tap to retry</button>`;
   return st.mine[g] ? '<span class="chip okchip">Saved ✓</span>' : '';
@@ -218,6 +226,7 @@ function html() {
         ${openMissing || tbMissing ? `<p class="pk-need">Still to do: ${[openMissing ? `${openMissing} ${openMissing === 1 ? 'game' : 'games'}` : '', tbMissing ? 'the tiebreaker' : ''].filter(Boolean).join(' and ')}.</p>`
           : picked === total ? '<p class="okmsg small">All picks in. You can change them until each lock.</p>' : ''}
       </div>
+      ${mgrNoticeHtml(groups, games)}
       ${groups.map(([k, g]) => `
         <section class="pk-group">
           <div class="pk-ghead">
@@ -229,6 +238,20 @@ function html() {
         </section>`).join('')}
       <p class="muted small">Picks save by themselves. Lock times are shown in your time zone; the server's clock decides.</p>
     </section>`;
+}
+
+/** The notice a player gets when a manager set picks for them. */
+function mgrNoticeHtml(groups, games) {
+  const marked = groups.filter(([k]) => cur(k).mgr);
+  if (!marked.length) return '';
+  const what = marked.flatMap(([k]) => {
+    const m = cur(k).mgr;
+    return [...games.filter(g => m.picks?.[g.id]).map(g => `${m.picks[g.id]} (${g.away} at ${g.home})`), ...(m.tiebreak != null ? [`tiebreaker ${m.tiebreak}`] : [])];
+  });
+  const at = Math.max(...marked.map(([k]) => cur(k).mgr.at?.toMillis?.() ?? 0));
+  const open = marked.some(([k]) => !isLocked(k));
+  return `<p class="warn pk-notice"><b>The manager set picks for you</b>${at ? ` (${esc(fmtWhen(at))})` : ''}: ${esc(what.join(', '))}.
+    ${open ? 'You can still change them until the lock.' : ''} Any you keep show "set by manager" to everyone after the lock.</p>`;
 }
 
 function teamBtn(game, side, ev, mine, locked, result) {
@@ -258,10 +281,10 @@ function gameHtml(game, ev, k) {
   if (locked && rev) {
     const by = t => rev.filter(e => e.picks[game.id] === t);
     const none = rev.filter(e => !e.picks[game.id]);
-    const names = list => list.map(e => esc(st.roster?.[e.uid] || 'Player')).sort().join(', ') || '<span class="muted">nobody</span>';
+    const names = list => list.map(e => esc(st.roster?.[e.uid] || 'Player') + (byMgr(e, game.id) ? MARK : '')).sort().join(', ') || '<span class="muted">nobody</span>';
     pool = `<details class="pk-pool"><summary>Pool: ${esc(game.away)} ${by(game.away).length} · ${esc(game.home)} ${by(game.home).length}${none.length ? ` · ${none.length} no pick` : ''}</summary>
       <p><b>${esc(game.away)}:</b> ${names(by(game.away))}</p><p><b>${esc(game.home)}:</b> ${names(by(game.home))}</p>
-      ${tb ? `<p><b>Tiebreak guesses:</b> ${rev.filter(e => e.tiebreak != null).sort((a, b) => a.tiebreak - b.tiebreak).map(e => `${esc(st.roster?.[e.uid] || 'Player')} ${e.tiebreak}`).join(', ') || 'none'}</p>` : ''}
+      ${tb ? `<p><b>Tiebreak guesses:</b> ${rev.filter(e => e.tiebreak != null).sort((a, b) => a.tiebreak - b.tiebreak).map(e => `${esc(st.roster?.[e.uid] || 'Player')} ${e.tiebreak}${e.mgr?.tiebreak === e.tiebreak ? MARK : ''}`).join(', ') || 'none'}</p>` : ''}
     </details>`;
   } else if (locked) {
     pool = '<p class="muted small">Loading the pool\'s picks…</p>';
@@ -270,7 +293,7 @@ function gameHtml(game, ev, k) {
   return `
     <article class="pk-game ${locked ? 'locked' : ''} ${!locked && !mine ? 'need' : ''}">
       <div class="pk-meta"><span class="${ev?.state === 'in' ? 'live' : ''}">${status}</span><span class="muted">${ev?.broadcast ? esc(ev.broadcast) : ''}${line}</span>
-        ${tb ? '<span class="tag tb">Tiebreaker</span>' : ''}</div>
+        ${tb ? '<span class="tag tb">Tiebreaker</span>' : ''}${byMgr(cur(k), game.id) ? '<span class="tag warn">Set by manager</span>' : ''}</div>
       <div class="pk-teams">
         ${teamBtn(game, 'away', ev, mine, locked, result)}
         <span class="pk-at">at</span>

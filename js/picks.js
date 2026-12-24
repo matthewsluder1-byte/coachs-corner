@@ -2,7 +2,7 @@
 //
 // Read budget: a week is one read; your own picks are one small query; after a lock, each group's
 // picks are read once per device and then kept in the browser (they can't change after the lock).
-import { db, doc, getDoc, getDocs, setDoc, collection, query, where, serverTimestamp, Timestamp } from './fb.js';
+import { db, doc, getDoc, getDocs, setDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion } from './fb.js';
 import { lockTime } from './scoring.js';
 import { tiebreakerGameId } from './parser.js';
 
@@ -57,20 +57,70 @@ export async function loadWeek(season, week) {
   return w;
 }
 
-/** My saved picks for the week: { groupId: { picks, tiebreak } }. */
+/** My saved picks for the week: { groupId: { picks, tiebreak, mgr } }. mgr = the mark left when a manager set picks. */
 export async function loadMyEntries(season, week, uid) {
   const q = query(collection(db, 'weeks', weekId(season, week), 'entries'), where('uid', '==', uid));
   const out = {};
-  (await getDocs(q)).forEach(d => { const e = d.data(); out[e.group] = { picks: e.picks || {}, tiebreak: e.tiebreak ?? null }; });
+  (await getDocs(q)).forEach(d => { const e = d.data(); out[e.group] = { picks: e.picks || {}, tiebreak: e.tiebreak ?? null, mgr: e.mgr ?? null }; });
   return out;
 }
 
-/** Saves one group's picks (the whole group at once). Throws 'permission-denied' once the group has locked. */
-export function saveEntry(season, week, uid, groupId, lockAtMs, picks, tiebreak) {
-  return setDoc(doc(db, 'weeks', weekId(season, week), 'entries', `${uid}_${groupId}`), {
+/**
+ * Saves one group's picks (the whole group at once), plus the status the manager sees (which games, never which teams).
+ * Throws 'permission-denied' once the group has locked, or if a manager changed the picks since they were loaded.
+ */
+export function saveEntry(season, week, uid, groupId, lockAtMs, { picks, tiebreak, mgr }) {
+  const wid = weekId(season, week), id = `${uid}_${groupId}`, b = writeBatch(db);
+  b.set(doc(db, 'weeks', wid, 'entries', id), {
     uid, group: groupId, lockAt: Timestamp.fromMillis(lockAtMs), picks,
-    tiebreak: tiebreak ?? null, updatedAt: serverTimestamp(),
+    tiebreak: tiebreak ?? null, updatedAt: serverTimestamp(), ...(mgr ? { mgr } : {}),
   });
+  b.set(doc(db, 'weeks', wid, 'status', id), {
+    uid, group: groupId, games: Object.keys(picks), tiebreak: tiebreak != null, updatedAt: serverTimestamp(),
+  });
+  return b.commit();
+}
+
+// ---------- manager ----------
+/** Manager/admin: who has picked which games: { uid: { games: Set, groups: Set, tiebreak } }. One read per person per lock group. */
+export async function loadStatus(season, week) {
+  const out = {};
+  (await getDocs(collection(db, 'weeks', weekId(season, week), 'status'))).forEach(d => {
+    const s = d.data(), o = (out[s.uid] ||= { games: new Set(), groups: new Set(), tiebreak: false });
+    o.groups.add(s.group);
+    s.games.forEach(g => o.games.add(g));
+    if (s.tiebreak) o.tiebreak = true;
+  });
+  return out;
+}
+
+/** Manager/admin: changes managers made this week, newest first. */
+export async function loadAudit(season, week) {
+  const q = query(collection(db, 'audit'), where('wid', '==', weekId(season, week)));
+  return (await getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.at.toMillis() - a.at.toMillis());
+}
+
+/**
+ * Manager/admin: set picks in one lock group for a player. Only the games given change; the rest of the player's picks stay.
+ * hasEntry: the player already has something saved in this group (loadStatus().groups).
+ * The entry gets a permanent "set by manager" mark and the change is logged, all in one step (the rules insist).
+ */
+export function setPicksFor(season, week, me, uid, groupId, lockAtMs, picks, tiebreak, hasEntry) {
+  const wid = weekId(season, week), id = `${uid}_${groupId}`, games = Object.keys(picks), b = writeBatch(db);
+  const log = doc(collection(db, 'audit'));
+  const t = tiebreak ?? null, now = serverTimestamp();
+  // Merging an empty picks map would wipe the player's picks, so a tiebreaker-only change leaves it out.
+  const p = games.length || !hasEntry ? { picks } : {};
+  b.set(doc(db, 'weeks', wid, 'entries', id), {
+    uid, group: groupId, lockAt: Timestamp.fromMillis(lockAtMs), ...p, updatedAt: now,
+    ...(t != null ? { tiebreak: t } : {}),
+    mgr: { by: me.uid, at: now, audit: log.id, ...(games.length ? { picks } : {}), ...(t != null ? { tiebreak: t } : {}) },
+  }, { merge: true });
+  b.set(doc(db, 'weeks', wid, 'status', id), {
+    uid, group: groupId, games: arrayUnion(...games), updatedAt: now, ...(t != null ? { tiebreak: true } : {}),
+  }, { merge: true });
+  b.set(log, { action: 'setPicks', by: me.uid, at: now, uid, wid, group: groupId, entry: id, picks, tiebreak: t });
+  return b.commit();
 }
 
 const ls = {
@@ -78,14 +128,14 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private mode */ } },
 };
 
-/** Everyone's picks for a locked group: [{ uid, picks, tiebreak }]. Read once per device, then cached. */
+/** Everyone's picks for a locked group: [{ uid, picks, tiebreak, mgr: { picks, tiebreak } | null }]. Read once per device, then cached. */
 export async function revealGroup(season, week, groupId, lockAtMs) {
-  const key = `cc.reveal.${weekId(season, week)}.${groupId}`;
+  const key = `cc.reveal3.${weekId(season, week)}.${groupId}`;
   const cached = ls.get(key);
   if (cached?.lockAtMs === lockAtMs) return cached.entries;
   const q = query(collection(db, 'weeks', weekId(season, week), 'entries'),
     where('group', '==', groupId), where('lockAt', '==', Timestamp.fromMillis(lockAtMs)));
-  const entries = (await getDocs(q)).docs.map(d => { const e = d.data(); return { uid: e.uid, picks: e.picks || {}, tiebreak: e.tiebreak ?? null }; });
+  const entries = (await getDocs(q)).docs.map(d => { const e = d.data(); return { uid: e.uid, picks: e.picks || {}, tiebreak: e.tiebreak ?? null, mgr: e.mgr ? { picks: e.mgr.picks || {}, tiebreak: e.mgr.tiebreak ?? null } : null }; });
   ls.set(key, { lockAtMs, entries });
   return entries;
 }

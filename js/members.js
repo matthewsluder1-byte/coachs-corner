@@ -1,6 +1,6 @@
 // Members page (manager and admin): invite link, approvals, roles, removing and restoring players.
 // One read of the users list per visit; every change updates the list in place without re-reading.
-import { db, doc, getDoc, getDocs, setDoc, collection, updateDoc, serverTimestamp, newCode, friendly } from './fb.js';
+import { db, doc, getDoc, setDoc, updateDoc, serverTimestamp, newCode, friendly } from './fb.js';
 
 /**
  * Keeps settings/roster (the names every member can see) in step with approved members.
@@ -19,7 +19,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const ROLE = { player: 'Player', manager: 'Manager', admin: 'Admin' };
 const when = t => t?.toDate ? t.toDate().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
-async function copy(text) {
+export async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; }
   catch {
     const ta = Object.assign(document.createElement('textarea'), { value: text });
@@ -31,12 +31,13 @@ async function copy(text) {
 /** Can `me` change this person's status? Never yourself; managers can't touch admins. */
 export const canManage = (me, u) => me.uid !== u.uid && (me.role === 'admin' || u.role !== 'admin');
 
-export async function renderMembers(v, me) {
+/** usersPromise: the members list, already being read by the page around this one. */
+export async function renderMembers(v, me, usersPromise) {
   v.innerHTML = '<p class="muted">Loading members…</p>';
   let users, invite;
   try {
-    const [us, inv] = await Promise.all([getDocs(collection(db, 'users')), getDoc(doc(db, 'settings', 'invite'))]);
-    users = us.docs.map(d => ({ uid: d.id, ...d.data() }));
+    const [us, inv] = await Promise.all([usersPromise, getDoc(doc(db, 'settings', 'invite'))]);
+    users = us;
     invite = inv.exists() ? inv.data().code : '';
   } catch (e) {
     v.innerHTML = `<p class="err">Couldn't load members: ${esc(friendly(e))}</p>`;

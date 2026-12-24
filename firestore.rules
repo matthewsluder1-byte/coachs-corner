@@ -20,6 +20,16 @@ rules_version = '2';
 //     - You write only your own entry, only before its lock (Google's clock), only for that group's games.
 //     - Before the lock, only you can read it. After the lock, every active member can.
 //
+// Phase 3: manager view.
+//   weeks/{wid}/status/{uid_groupId}
+//                         { uid, group, games: [gameIds picked], tiebreak: bool, updatedAt }
+//     Which games someone has picked, never which team. Saved together with the picks, and must match them.
+//     Read by the person and by the manager/admin.
+//   entries also get      mgr: { by, at, audit, picks: {gameId: team}, tiebreak }   what a manager set
+//     A manager can set picks for a player only before the lock, only with this mark, and only with a matching
+//     audit entry in the same save. Neither the player nor the manager can take the mark off.
+//   audit/{id}            { action, by, at, uid, wid, group, entry, picks, tiebreak }  add-only; manager/admin read
+//
 // Roles: player | manager | admin.  Status: pending | active | removed.
 // The very first person to run setup (settings/pool does not exist yet) becomes the admin.
 
@@ -150,22 +160,99 @@ service cloud.firestore {
         // Your own entries any time; everyone's once that group has locked.
         allow read: if isMember() && (resource.data.uid == request.auth.uid || resource.data.lockAt <= request.time);
 
-        allow create, update: if isMember()
-          && eid == request.auth.uid + '_' + newEntry().group
-          && newEntry().uid == request.auth.uid
-          && newEntry().keys().hasOnly(['uid', 'group', 'lockAt', 'picks', 'tiebreak', 'updatedAt'])
-          && newEntry().group in week().groups
-          && newEntry().lockAt == group().lockAt          // can't claim a later lock than the week says
-          && request.time < group().lockAt                // the server's clock, not the phone's
-          && newEntry().picks is map
-          && newEntry().picks.keys().hasOnly(group().games)
-          && newEntry().updatedAt == request.time
-          && (newEntry().get('tiebreak', null) == null
-              || (newEntry().tiebreak is int && newEntry().tiebreak >= 0 && newEntry().tiebreak <= 200
-                  && newEntry().group == week().tiebreakGroup));
+        // What every save must satisfy, whoever makes it.
+        function validSave() {
+          return eid == newEntry().uid + '_' + newEntry().group
+            && newEntry().keys().hasOnly(['uid', 'group', 'lockAt', 'picks', 'tiebreak', 'mgr', 'updatedAt'])
+            && newEntry().group in week().groups
+            && newEntry().lockAt == group().lockAt          // can't claim a later lock than the week says
+            && request.time < group().lockAt                // the server's clock, not the phone's
+            && newEntry().picks is map
+            && newEntry().picks.keys().hasOnly(group().games)
+            && newEntry().updatedAt == request.time
+            && (newEntry().get('tiebreak', null) == null
+                || (newEntry().tiebreak is int && newEntry().tiebreak >= 0 && newEntry().tiebreak <= 200
+                    && newEntry().group == week().tiebreakGroup))
+            // The status the manager sees is saved in the same step.
+            && getAfter(/databases/$(database)/documents/weeks/$(wid)/status/$(eid)).data.updatedAt == request.time;
+        }
+
+        // A manager's save for someone else: marked on the entry, and logged in the same step.
+        function log() { return getAfter(/databases/$(database)/documents/audit/$(newEntry().mgr.audit)).data; }
+        function validManagerSave() {
+          return isManager()
+            && newEntry().uid != request.auth.uid
+            && get(/databases/$(database)/documents/users/$(newEntry().uid)).data.status == 'active'
+            && validSave()
+            && newEntry().mgr.keys().hasOnly(['by', 'at', 'audit', 'picks', 'tiebreak'])
+            && newEntry().mgr.by == request.auth.uid
+            && newEntry().mgr.at == request.time
+            && log().at == request.time && log().by == request.auth.uid
+            && log().uid == newEntry().uid && log().wid == wid && log().entry == eid
+            // Every pick in the log is really on the entry.
+            && newEntry().picks.diff(log().picks).changedKeys().size() == 0
+            && newEntry().picks.diff(log().picks).removedKeys().size() == 0;
+        }
+
+        // Your own picks. A manager's mark has to stay exactly as it was.
+        allow create: if isMember() && newEntry().uid == request.auth.uid && validSave() && !('mgr' in newEntry());
+        allow update: if isMember() && newEntry().uid == request.auth.uid && validSave()
+          && newEntry().get('mgr', null) == resource.data.get('mgr', null);
+
+        // Manager, first picks for this player in this group: only what the log says.
+        allow create: if validManagerSave()
+          && newEntry().picks.keys().hasOnly(log().picks.keys())
+          && newEntry().get('tiebreak', null) == log().tiebreak
+          && newEntry().mgr.get('picks', {}) == log().picks
+          && newEntry().mgr.get('tiebreak', null) == log().tiebreak;
+
+        // Manager, adding to or changing existing picks: nothing changes that isn't in the log, and old marks stay.
+        allow update: if validManagerSave()
+          && newEntry().picks.diff(resource.data.picks).affectedKeys().hasOnly(log().picks.keys())
+          && newEntry().get('tiebreak', null) == (log().tiebreak != null ? log().tiebreak : resource.data.get('tiebreak', null))
+          && newEntry().mgr.get('picks', {}).diff(resource.data.get(['mgr', 'picks'], {})).affectedKeys().hasOnly(log().picks.keys())
+          && newEntry().mgr.get('picks', {}).diff(log().picks).changedKeys().size() == 0
+          && newEntry().mgr.get('picks', {}).diff(log().picks).removedKeys().size() == 0
+          && newEntry().mgr.get('tiebreak', null) == (log().tiebreak != null ? log().tiebreak : resource.data.get(['mgr', 'tiebreak'], null));
 
         allow delete: if false;
       }
+
+      // Which games each person has picked (never the teams).
+      match /status/{sid} {
+        function newStatus() { return request.resource.data; }
+        function entry() { return getAfter(/databases/$(database)/documents/weeks/$(wid)/entries/$(sid)).data; }
+
+        allow read: if isManager() || (isMember() && resource.data.uid == request.auth.uid);
+
+        // Only together with a save of the matching entry (whose own rule decides who may do that), and it must agree with it.
+        allow create, update: if isMember()
+          && newStatus().keys().hasOnly(['uid', 'group', 'games', 'tiebreak', 'updatedAt'])
+          && newStatus().updatedAt == request.time
+          && entry().updatedAt == request.time
+          && newStatus().uid == entry().uid
+          && newStatus().group == entry().group
+          && newStatus().games is list
+          && newStatus().games.size() == entry().picks.size()
+          && newStatus().games.toSet() == entry().picks.keys().toSet()
+          && newStatus().get('tiebreak', false) == (entry().get('tiebreak', null) != null);
+
+        allow delete: if false;
+      }
+    }
+
+    // ---------- log of manager changes ----------
+    match /audit/{aid} {
+      allow read: if isManager();
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['action', 'by', 'at', 'uid', 'wid', 'group', 'entry', 'picks', 'tiebreak'])
+        && request.resource.data.action == 'setPicks'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.picks is map
+        // Only alongside the change it describes.
+        && getAfter(/databases/$(database)/documents/weeks/$(request.resource.data.wid)/entries/$(request.resource.data.entry)).data.mgr.audit == aid;
+      allow update, delete: if false;
     }
 
     // Everything else is closed until a later phase opens it.

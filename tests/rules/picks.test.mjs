@@ -5,7 +5,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp,
+  doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, writeBatch,
 } from 'firebase/firestore';
 
 const WID = '2027-01';
@@ -13,7 +13,7 @@ let env, PAST, OPEN;
 
 before(async () => {
   env = await initializeTestEnvironment({
-    projectId: 'demo-coachs-corner',
+    projectId: 'demo-cc-picks',
     firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
   });
 });
@@ -61,7 +61,13 @@ const entry = (uid, group, over = {}) => ({
   uid, group, lockAt: group === 'thu' ? PAST : OPEN,
   picks: group === 'thu' ? { g1: 'KC' } : { g2: 'BUF' }, tiebreak: null, updatedAt: serverTimestamp(), ...over,
 });
-const save = (uid, group, over = {}, id = `${uid}_${group}`) => setDoc(doc(as(uid), 'weeks', WID, 'entries', id), entry(uid, group, over));
+/** Saves picks the way the app does: the entry and its status in one step. */
+function save(uid, group, over = {}, id = `${uid}_${group}`) {
+  const db = as(uid), e = entry(uid, group, over), b = writeBatch(db);
+  b.set(doc(db, 'weeks', WID, 'entries', id), e);
+  b.set(doc(db, 'weeks', WID, 'status', id), { uid: e.uid, group: e.group, games: Object.keys(e.picks), tiebreak: e.tiebreak != null, updatedAt: serverTimestamp() });
+  return b.commit();
+}
 
 // ---------- making picks ----------
 test('pick: you can save picks for games that have not locked', async () => {

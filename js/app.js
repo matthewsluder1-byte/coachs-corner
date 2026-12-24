@@ -13,7 +13,7 @@ import { lineChart, attachChartHover } from './chart.js';
 import { analystRecord, AGENT_NAMES } from './mypicks.js';
 import { seasonOdds, calibrate } from './seasonodds.js';
 import { gate } from './auth.js';
-import { renderMembers } from './members.js';
+import { renderManage } from './manage.js';
 import { renderPick } from './pickui.js';
 
 const S = {
@@ -148,7 +148,9 @@ async function refresh() {
     S.feedError = e.message;
     setStatus(`Score feed error: ${e.message}`);
   }
-  if (S.tab !== 'import') render();
+  // Manage reads the whole members list, so score refreshes don't redraw it; changing the week does.
+  const idle = S.tab === 'import' || (S.tab === 'members' && S.managed === `${S.season}|${S.week}`);
+  if (!idle) render();
   schedule();
 }
 
@@ -169,7 +171,7 @@ function render() {
   else if (S.tab === 'picks') v.innerHTML = renderPicks();
   else if (S.tab === 'season') renderSeason(v);
   else if (S.tab === 'sweat') renderSweat(v);
-  else if (S.tab === 'members') { if (S.me?.role === 'manager' || S.me?.role === 'admin') renderMembers(v, S.me); else { S.tab = 'live'; render(); return; } }
+  else if (S.tab === 'members') { if (S.me?.role === 'manager' || S.me?.role === 'admin') { S.managed = `${S.season}|${S.week}`; renderManage(v, { season: S.season, week: S.week, me: S.me }); } else { S.tab = 'live'; render(); return; } }
   else renderImport(v);
   if (S.tab === 'live') loadHistory();
   if (S.cardPid && $('#card').open) renderCard();

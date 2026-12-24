@@ -61,12 +61,10 @@ users/{uid}              name, email, role (player | manager | admin), status (p
 weeks/{season-week}      games [{id, away, home, kickoff, lockAt}], tiebreaker game, opened/finalized
   entries/{uid-group}    one per player per lock group (e.g. Thursday, Sunday):
                          picks {gameId: team}, Monday-total guess, lockAt, updatedAt,
-                         setBy (uid), setByManager (true/false)
-  status/{uid}           how many games this player has picked (checked against the entry by the rules),
-                         so the manager can see who hasn't picked without seeing the picks
-  results                final per-player correct counts, tiebreaker misses, winner(s)
+                         mgr { by, at, audit, picks, tiebreak }: what a manager set, if anything
+  status/{uid_group}     which games are picked (never the team), checked against the entry by the rules
 ledger/{uid}             fee due, payments [{amount, date, note, by}], payouts
-audit/{auto}             every manager/admin change: who, what, before, after, when
+audit/{auto}             every manager-set pick: who, for whom, which games and teams, when (add-only)
 ```
 
 ## Phases (I stop after each one so you can test)
