@@ -1,4 +1,4 @@
-/* Coach's Corner: colors, type, header, dock, sheets, messages and the Pick tab. (The older pages: style.css.)
+/* Coach's Corner: colors, type, header, dock, sheets, messages and the Pick tab. (Sign-in, Manage and Money: style.css.)
    Color rule: team color only behind a team you picked. Right and wrong are never a background color. Yellow is the live clock. */
 @font-face { font-family: Archivo; src: url(../design/fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 @font-face { font-family: 'Archivo Fallback'; src: local('Arial'); size-adjust: 99%; ascent-override: 89%; descent-override: 21%; }
@@ -38,7 +38,6 @@ h1, h2, h3, p, ul, ol { margin: 0; padding: 0; } ul, ol { list-style: none; }
 
 /* ---------- signed out: only the gate shows ---------- */
 body.gated .top, body.gated .cols, body.gated .dockwrap, body.gated .replaybar { display: none; }
-.gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 
 /* ---------- header ---------- */
 .top { display: flex; align-items: center; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0; gap: 12px; }
@@ -127,7 +126,6 @@ button.side:focus-visible::after { content: ''; position: absolute; inset: 0; z-
 .msg .btn { margin-top: 18px; } .problem { font-weight: 700; }
 .skel { animation: later .2s .2s both; } .skel i { display: block; height: 84px; border-bottom: 1px solid var(--rule); background: linear-gradient(var(--band), var(--band)) 16px 50% / 52px 52px no-repeat, linear-gradient(var(--band), var(--band)) 86px 50% / 84px 20px no-repeat, linear-gradient(var(--band), var(--band)) calc(100% - 16px) 50% / 52px 52px no-repeat, linear-gradient(var(--band), var(--band)) calc(100% - 86px) 50% / 84px 20px no-repeat; }
 .pad { height: calc(160px + env(safe-area-inset-bottom)); }
-#view.old { padding: 16px 16px calc(100px + env(safe-area-inset-bottom)); }
 
 /* ---------- Live: the main game ---------- */
 #view { overflow-anchor: none; }   /* motion.js holds the page still itself */
@@ -310,7 +308,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
   .cols { max-width: 1440px; margin: 0 auto; }
   [data-tab='pick'] .cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
   [data-tab='pick'] .panel { display: block; position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; border-left: 1px solid var(--rule); }
-  #view.old { padding: 24px 32px 60px; }
   .half .score { font-size: var(--t28); }
   [data-tab='live'] .cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
   [data-tab='live'] .panel { display: block; position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; border-left: 1px solid var(--rule); }
@@ -361,3 +358,4 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
   dialog.sheet, dialog.sheet[open] { transform: none; opacity: 0; } dialog.sheet[open] { opacity: 1; }
   @starting-style { dialog.sheet[open] { transform: none; opacity: 0; } }
 }
+@media (min-width: 1000px) and (max-width: 1199px) { .lgx .who { min-width: 8rem; } .lgx thead th, .lgx .wkc { padding: 0 4px; } .lgx.season .wkc { padding: 0 1px; min-width: 0; font-stretch: 85%; } }   /* a full week of games beside live chances */

@@ -95,7 +95,8 @@ leagues/{lid}              name, season, ownerUid
    payouts from the results (weekly prize split on ties). Every change is logged; players see the current fee and prizes.
 5. **Bring over the tracker pages.** Live (with the old Sweat tab folded in), Grid (was Picks), Season, the win-%
    chart and player cards, all from the league's own picks. The paste import and analyst-picks code is gone.
-   Tabs: Pick, Live, Grid, Season, Money, and Manage for managers.
+   Tabs since the design pass: Pick, Live, League (was Grid) and Season. Money and Manage open from the account button.
+   Every state of every page, with made-up people: tests/ui.html (Pick), tests/live.html, tests/desk.html (sign-in, Manage).
    - Other people's picks show as each group of games locks. Before the first lock there's no "most likely to win" list.
    - Season counts the results managers save on the Money tab, plus the week being played. A finished week nobody
      has saved is listed as "not counted yet".

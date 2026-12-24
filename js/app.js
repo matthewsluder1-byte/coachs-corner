@@ -119,7 +119,7 @@ function decide() {
 function mark() {
   document.body.dataset.tab = S.tab;
   document.querySelectorAll('.tabs [data-tab]').forEach(b => (b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  $('#view').className = S.tab === 'pick' || POOL_TABS.includes(S.tab) ? '' : 'old';
+  $('#view').className = S.tab === 'pick' || POOL_TABS.includes(S.tab) ? '' : 'page';
 }
 
 function openTab(tab) {

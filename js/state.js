@@ -14,6 +14,7 @@ export const S = {
   cardPid: null, seeded: null,                   // seeded: this week as kept on the device, until the server answers
   render: () => {}, setStatus: () => {},         // filled in by app.js
 };
+export const ROLE = { player: 'Player', manager: 'Co-manager', admin: 'Manager' };
 export const POOL_TABS = ['live', 'grid', 'season'];    // the pages that need everyone's picks
 export const $ = s => document.querySelector(s);
 export const now = () => (S.replay?.at ?? Date.now());
