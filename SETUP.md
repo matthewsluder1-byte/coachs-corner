@@ -78,3 +78,21 @@ To let someone help run your league, choose **Co-manager** next to their name on
 
 Firebase console → Firestore Database → **Usage** shows reads per day. The free limit is 50,000 reads a day;
 Coach's Corner is designed to stay well under it (see PLAN.md, "The read budget").
+
+## The site's address: coachscorner.web.app
+
+The site is on Firebase Hosting, on the free Spark plan. Don't upgrade to Blaze for it.
+
+**To update it**, once the changes are on `main` and pushed to GitHub, run this in the project folder:
+
+    npm run deploy
+
+It checks that this folder matches `main` on GitHub, runs the tests, publishes, and waits until the new version is live. If
+anything is wrong it stops and says why, and the site stays as it was. It never touches the database rules; those are still
+pasted in by hand (step 6). Don't run a plain `firebase deploy`, which would publish the rules too.
+
+- **First time on a computer:** `npm install`, then `npx firebase login`.
+- **What goes public:** only what's listed in `tools/site.mjs`. Tests, tools and planning notes stay out.
+- **Undo a bad update:** Firebase console → **Hosting** → `coachscorner` → release history → **Roll back** on the one before.
+- **Google sign-in** needs the address listed under **Authentication → Settings → Authorized domains** (`coachscorner.web.app`).
+- **Free limits:** Firebase console → **Hosting** → **Usage**. Past them the site pauses; it never costs anything.

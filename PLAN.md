@@ -26,7 +26,7 @@ The tracker keeps running unchanged for the rest of 2026.
 | Joining | **Invite link + approval:** people sign up from the manager's link and wait as "pending" until approved. |
 | Analyst picks | **Left out.** `/my-picks` stays in the 2026 tracker only. |
 | Reminders | A "copy emails of who hasn't picked" button. No automatic emails. |
-| Name and address | **Coach's Corner**, e.g. `matthewsluder1-byte.github.io/coachs-corner`. |
+| Name and address | **Coach's Corner**, at `https://coachscorner.web.app` (before that, `matthewsluder1-byte.github.io/coachs-corner`). |
 | Cost | $0. |
 
 ## Setup: GitHub Pages + Firebase (both free)
