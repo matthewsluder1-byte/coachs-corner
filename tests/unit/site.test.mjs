@@ -15,3 +15,7 @@ test('every file the pages ask for is there', () => {
   }
 });
 test('the demo never loads the app\'s own copies', () => assert.ok(!/\.\.\/js\//.test(files['design/stage-a.js'].toString())));
+test('npm run deploy goes through the checks in tools/deploy.mjs', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.equal(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts.deploy, 'node tools/deploy.mjs');
+});
