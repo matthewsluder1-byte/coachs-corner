@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Logo check: 32 teams</title>
+<!-- Stage A check. Measures how much of each logo stands out (3:1 or better) from the color behind it. Not part of the app. -->
+<style>
+body{margin:16px;font:14px/1.3 system-ui;color:#111;background:#fff}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 16px}
+.t{display:grid;grid-template-columns:repeat(4,1fr)}
+.t b{grid-column:1/-1}.t div{height:64px;display:grid;place-items:center}.t img{height:56px}
+.t span{font-size:11px;text-align:center}.bad{font-weight:700;text-decoration:underline}
+</style>
+<p>Each team: standard logo on white, scoreboard logo on team color, scoreboard on second color, standard on second color. Number = share of the logo at 3:1 or better.</p>
+<div class="g" id="g"></div>
+<script type="module">
+import { fetchScoreboard } from '../js/espn.js';
+const b = await fetchScoreboard(2026, 1);
+const teams = b.events.flatMap(e => [e.away, e.home]).sort((a, b) => a.abbr.localeCompare(b.abbr));
+const lum = (r, g, b) => { const f = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const cr = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+const load = u => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = u; });
+function share(img, bg) {
+  const c = Object.assign(document.createElement('canvas'), { width: 100, height: 100 }), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, 100, 100);
+  const d = x.getImageData(0, 0, 100, 100).data, L = lum(...hex(bg)); let n = 0, ok = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { n++; if (cr(lum(d[i], d[i + 1], d[i + 2]), L) >= 3) ok++; }
+  return Math.round(100 * ok / n);
+}
+window.result = [];
+for (const t of teams) {
+  const std = 'https://a.espncdn.com/i/teamlogos/nfl/500/' + t.abbr.toLowerCase() + '.png', sb = std.replace('/500/', '/500/scoreboard/'), c = t.color, a = t.altColor;
+  const [i, k] = await Promise.all([load(std), load(sb)]);
+  const L = lum(...hex(c)), r = { t: t.abbr, c, a, white: share(i, '#ffffff'), color: share(k, c), alt: share(k, a), stdAlt: share(i, a), text: cr(L, 1) >= cr(L, 0) ? 'white' : 'black' };
+  window.result.push(r);
+  const cell = (im, bg) => `<div style="background:${bg}"><img src="${im.src}" alt=""></div>`, num = n => `<span class="${n < 25 ? 'bad' : ''}">${n}%</span>`;
+  document.getElementById('g').insertAdjacentHTML('beforeend', `<div class="t"><b>${t.displayName}</b>${cell(i, '#fff')}${cell(k, c)}${cell(k, a)}${cell(i, a)}${num(r.white)}${num(r.color)}${num(r.alt)}${num(r.stdAlt)}</div>`);
+}
+window.done = true;
+</script></html>

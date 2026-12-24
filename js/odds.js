@@ -71,7 +71,23 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
  *   sims: number
  * }}
  */
-export function weekOdds(weekData, eventsById, { now = Date.now(), sims = 10000, seed = 7, focus = null, onSim = null } = {}) {
+export function weekOdds(weekData, eventsById, o) {
+  const run = weekWork(weekData, eventsById, o);
+  for (;;) { const s = run.next(); if (s.done) return s.value; }
+}
+/** Exactly the same numbers, worked out in small pieces so taps and scrolling still work meanwhile. */
+export const weekOddsGently = (weekData, eventsById, o) => gently(weekWork(weekData, eventsById, o));
+
+/** Runs work that says `yield` now and then, with a breather for the page every few milliseconds. */
+export async function gently(run, ms = 12) {
+  for (let t = performance.now(); ;) {
+    const s = run.next();
+    if (s.done) return s.value;
+    if (performance.now() - t > ms) { await new Promise(r => setTimeout(r, 0)); t = performance.now(); }
+  }
+}
+
+export function* weekWork(weekData, eventsById, { now = Date.now(), sims = 10000, seed = 7, focus = null, onSim = null } = {}) {
   const games = [...weekData.games].sort((a, b) => a.order - b.order);
   const pids = Object.keys(weekData.picks);
   const P = pids.length, G = games.length;
@@ -130,6 +146,7 @@ export function weekOdds(weekData, eventsById, { now = Date.now(), sims = 10000,
   for (const j of decided) homeWon[j] = gm[j].res === gm[j].g.home ? 1 : 0;
   // Unknown picks are fixed for a given player within a sim but differ between sims.
   for (let s = 0; s < sims; s++) {
+    if (s % 50 === 0) yield;
     for (const j of open) homeWon[j] = r() < gm[j].pHome ? 1 : 0;
     let best = -1;
     for (let i = 0; i < P; i++) {

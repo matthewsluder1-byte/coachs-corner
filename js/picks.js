@@ -129,9 +129,13 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private mode */ } },
 };
 
+const revealKey = (lid, season, week, groupId) => `cc.reveal3.${lid}.${weekId(season, week)}.${groupId}`;
+/** Everyone's picks for a locked group if they're already on this device, or null. */
+export const keptReveal = (lid, season, week, groupId, lockAtMs) => { const c = ls.get(revealKey(lid, season, week, groupId)); return c?.lockAtMs === lockAtMs ? c.entries : null; };
+
 /** Everyone's picks for a locked group: [{ uid, picks, tiebreak, mgr: { picks, tiebreak } | null }]. Read once per device, then cached. */
 export async function revealGroup(season, week, groupId, lockAtMs) {
-  const key = `cc.reveal3.${openLeague().id}.${weekId(season, week)}.${groupId}`;
+  const key = revealKey(openLeague().id, season, week, groupId);
   const cached = ls.get(key);
   if (cached?.lockAtMs === lockAtMs) return cached.entries;
   const q = query(lcol('weeks', weekId(season, week), 'entries'),

@@ -13,6 +13,7 @@ $types = @{
   '.css' = 'text/css; charset=utf-8'; '.json' = 'application/json; charset=utf-8'
   '.txt' = 'text/plain; charset=utf-8'; '.md' = 'text/plain; charset=utf-8'
   '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.ico' = 'image/x-icon'
+  '.woff2' = 'font/woff2'; '.jpg' = 'image/jpeg'; '.mjs' = 'text/javascript; charset=utf-8'
 }
 
 $listener = [System.Net.HttpListener]::new()

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Logo fixes: Rams, Giants, Jets</title>
+<!-- Stage A check: options for the three logos that disappear on their own team color. Not part of the app. -->
+<style>body{margin:16px;font:14px/1.3 system-ui}table{border-spacing:10px}td{width:150px;height:110px;text-align:center}img{height:92px;display:block;margin:auto}.w{filter:brightness(0) invert(1)}</style>
+<table id="t"><tr><th><th>As the feed gives it<th>ESPN's dark-background logo<th>Same logo in white<th>Second color</tr></table>
+<script>
+const U = 'https://a.espncdn.com/i/teamlogos/nfl/';
+for (const [n, k, c, a] of [['Rams', 'lar', '#003594', '#ffd100'], ['Giants', 'nyg', '#003c7f', '#c9243f'], ['Jets', 'nyj', '#115740', '#ffffff']])
+  t.insertAdjacentHTML('beforeend', `<tr><th>${n}<td style="background:${c}"><img src="${U}500/scoreboard/${k}.png"><td style="background:${c}"><img src="${U}500-dark/${k}.png"><td style="background:${c}"><img class="w" src="${U}500/scoreboard/${k}.png"><td style="background:${a}"><img src="${U}500/scoreboard/${k}.png">`);
+</script></html>

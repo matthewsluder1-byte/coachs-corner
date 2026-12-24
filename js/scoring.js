@@ -24,11 +24,17 @@ export function gameResult(ev) {
 // The pool runs on Central time: its menu says "Picks Deadline: Sunday 12:00 PM - Central Standard Time".
 const POOL_TZ = 'America/Chicago';
 
+const poolFmt = new Intl.DateTimeFormat('en-US', {
+  timeZone: POOL_TZ, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', hourCycle: 'h23',
+});
+const partsOf = new Map();   // the calendar is slow to ask and never changes its answer; a page asks thousands of times
 function poolParts(ms) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone: POOL_TZ, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', hourCycle: 'h23',
-  }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
-  return { y: +p.year, m: +p.month, d: +p.day, wd: p.weekday, h: +p.hour };
+  let r = partsOf.get(ms);
+  if (!r) {
+    const p = Object.fromEntries(poolFmt.formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+    partsOf.set(ms, r = { y: +p.year, m: +p.month, d: +p.day, wd: p.weekday, h: +p.hour });
+  }
+  return r;
 }
 
 /** UTC ms for 12:00 noon Central time on the given Central calendar date (CDT = UTC-5, CST = UTC-6). */

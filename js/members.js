@@ -1,9 +1,12 @@
-// Members page (manager and admin): invite link, approvals, roles, removing and restoring players.
-// One read of the users list per visit; every change updates the list in place without re-reading.
+// The players' half of Manage: approvals, invite link, roles, removing and restoring people. (Looks: manageview.js.)
+// One read of the members list per visit; every change updates the list in place without re-reading.
 import { getDoc, setDoc, updateDoc, serverTimestamp, newCode, friendly } from './fb.js';
 import { ldoc, openLeague, inviteUrl as urlFor } from './league.js';
-import { ROLE } from './auth.js';
 import { FORMER } from './picks.js';
+import { setWaiting } from './auth.js';
+import { ask, morph, openSheet, toast } from './ui.js';
+import { ROLE } from './state.js';
+import { joiningHtml, playersHtml, editHtml, waitHtml, problemHtml } from './manageview.js';
 
 /**
  * Keeps info/roster (the names every member can see) in step with approved members.
@@ -23,9 +26,6 @@ async function syncRoster(users) {
   if (changed) await setDoc(ref, { names });
 }
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const when = t => t?.toDate ? t.toDate().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-
 export async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; }
   catch {
@@ -38,120 +38,89 @@ export async function copy(text) {
 /** Can `me` change this person's status? Never yourself; co-managers can't touch the manager. */
 export const canManage = (me, u) => me.uid !== u.uid && (me.role === 'admin' || u.role !== 'admin');
 
-/** usersPromise: the members list, already being read by the page around this one. */
-export async function renderMembers(v, me, usersPromise) {
-  v.innerHTML = '<p class="muted">Loading members…</p>';
+/** v: the players' box. top: the box above the week, for people waiting to join. usersPromise: the members list, already being read. */
+export async function renderMembers(v, top, me, usersPromise) {
+  v.innerHTML = waitHtml();
   let users, invite;
   try {
     const [us, inv] = await Promise.all([usersPromise, getDoc(ldoc('info', 'invite'))]);
     users = us;
     invite = inv.exists() ? inv.data().code : '';
-  } catch (e) {
-    v.innerHTML = `<p class="err">Couldn't load members: ${esc(friendly(e))}</p>`;
-    return;
-  }
+  } catch (e) { v.innerHTML = problemHtml("The players didn't load", friendly(e)); return; }
   syncRoster(users).catch(() => { /* retried on the next visit */ });
-  const inviteUrl = () => urlFor(openLeague().id, invite);
-  let flash = '';
+  const inviteUrl = () => urlFor(openLeague().id, invite), find = uid => users.find(u => u.uid === uid);
+  const say = (text, ms = 4000) => toast({ id: 'manage', text, ms }), trouble = e => say(friendly(e), 8000);
 
   const draw = () => {
     if (!v.isConnected) return;
-    const byName = (a, b) => a.name.localeCompare(b.name);
-    const pending = users.filter(u => u.status === 'pending').sort(byName);
-    const active = users.filter(u => u.status === 'active').sort(byName);
-    const removed = users.filter(u => u.status === 'removed').sort(byName);
-    const roleCell = u => me.role === 'admin' && u.uid !== me.uid
-      ? `<select data-role="${esc(u.uid)}" aria-label="Role for ${esc(u.name)}">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`
-      : `<span class="tag ${u.role !== 'player' ? 'warn' : ''}">${ROLE[u.role]}</span>`;
+    morph(top, joiningHtml(users));
+    morph(v, playersHtml({ users, me: me.uid, league: openLeague().name, invite: inviteUrl(), canEdit: u => canManage(me, u) }));
+  };
 
-    v.innerHTML = `
-      <section class="members">
-        ${flash ? `<p class="okmsg">${esc(flash)}</p>` : ''}
-        <h3>League name</h3>
-        <form class="invitebox" id="lgName"><input name="name" value="${esc(openLeague().name)}" maxlength="60" aria-label="League name" required><button type="submit">Save</button></form>
-        <h3>Invite link</h3>
-        <div class="invitebox">
-          <input id="inviteUrl" readonly value="${esc(inviteUrl())}" aria-label="Invite link">
-          <button type="button" id="copyInvite" class="primary">Copy</button>
-          <button type="button" id="newInvite">New link</button>
-        </div>
-        <p class="muted small">Send this to people you want in the league. They sign up with it and wait for your approval.
-          "New link" turns the old one off (people already signed up aren't affected).</p>
+  async function setStatus(u, status) {
+    const before = u.status;
+    await updateDoc(ldoc('members', u.uid), { status, statusBy: me.uid, statusAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    u.status = status;
+    syncRoster(users).catch(() => {});
+    if (before === 'pending') setWaiting(users.filter(x => x.status === 'pending').length);
+    draw();
+    say(status === 'active' ? `${u.name} is in the league.` : before === 'pending' ? `${u.name} was declined.` : `${u.name} was removed.`);
+  }
 
-        <h3>Waiting for approval (${pending.length})</h3>
-        ${pending.length ? `<div class="mlist">${pending.map(u => `
-          <div class="mrow">
-            <div class="who"><b>${esc(u.name)}</b><span class="muted small">${esc(u.email)} · signed up ${when(u.createdAt)}</span></div>
-            <div class="acts">
-              <button type="button" class="primary" data-act="active" data-uid="${esc(u.uid)}">Approve</button>
-              <button type="button" data-act="removed" data-uid="${esc(u.uid)}">Decline</button>
-            </div>
-          </div>`).join('')}</div>` : '<p class="muted">Nobody waiting.</p>'}
-
-        <h3>Members (${active.length})</h3>
-        <div class="mlist">${active.map(u => `
-          <div class="mrow">
-            <div class="who"><b>${esc(u.name)}${u.uid === me.uid ? ' <span class="muted">(you)</span>' : ''}</b><span class="muted small">${esc(u.email)}</span></div>
-            <div class="acts">${roleCell(u)}
-              ${canManage(me, u) ? `<button type="button" data-act="removed" data-uid="${esc(u.uid)}">Remove</button>` : ''}</div>
-          </div>`).join('')}</div>
-        <p><button type="button" id="copyEmails">Copy all members' emails</button></p>
-
-        ${removed.length ? `<h3>Removed or declined (${removed.length})</h3>
-        <div class="mlist">${removed.map(u => `
-          <div class="mrow dim">
-            <div class="who"><b>${esc(u.name)}</b><span class="muted small">${esc(u.email)}</span></div>
-            <div class="acts">${canManage(me, u) ? `<button type="button" data-act="active" data-uid="${esc(u.uid)}">Restore</button>` : ''}</div>
-          </div>`).join('')}</div>` : ''}
-        <p id="memMsg" class="errmsg" hidden></p>
-      </section>`;
-
-    const err = e => { const m = v.querySelector('#memMsg'); m.hidden = false; m.textContent = friendly(e); };
-    v.querySelector('#lgName').onsubmit = async ev => {
-      ev.preventDefault();
-      const name = ev.target.name.value.trim().replace(/\s+/g, ' ');
-      if (name.length < 2) return;
-      try {
-        await updateDoc(ldoc(), { name, updatedAt: serverTimestamp() });
-        openLeague().name = name;
-        document.getElementById('leagueName').textContent = name;
-        flash = 'League name saved.'; draw();
-      } catch (e) { err(e); }
-    };
-    v.querySelector('#copyInvite').onclick = async e => { if (await copy(inviteUrl())) { e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); } };
-    v.querySelector('#copyEmails').onclick = async e => {
-      if (await copy(active.map(u => u.email).join(', '))) { e.target.textContent = `Copied ${active.length} emails`; setTimeout(() => (e.target.textContent = "Copy all members' emails"), 2000); }
-    };
-    v.querySelector('#newInvite').onclick = async () => {
-      if (!confirm('Make a new invite link? The current link will stop working for anyone who hasn\'t signed up yet.')) return;
+  top.onclick = v.onclick = async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const { act, uid, edit, copy: what } = b.dataset;
+    if (edit) return openEdit(find(edit));
+    if (what) {
+      const active = users.filter(u => u.status === 'active'), ok = await copy(what === 'invite' ? inviteUrl() : active.map(u => u.email).join(', '));
+      return say(!ok ? "Couldn't copy." : what === 'invite' ? 'Invite link copied.' : `Copied ${active.length} emails. Paste into Bcc.`);
+    }
+    if (act) {
+      b.disabled = true;
+      try { await setStatus(find(uid), act); } catch (x) { b.disabled = false; trouble(x); }
+    }
+    if ('newlink' in b.dataset) {
+      if (!await ask({ title: 'Make a new invite link?', text: "The current link stops working for anyone who hasn't signed up yet.", yes: 'Make a new link' })) return;
       const code = newCode();
       try {
         await updateDoc(ldoc('info', 'invite'), { code, updatedAt: serverTimestamp(), updatedBy: me.uid });
-        invite = code; flash = 'New invite link made. The old one no longer works.'; draw();
-      } catch (e) { err(e); }
-    };
-    v.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
-      const u = users.find(x => x.uid === b.dataset.uid);
-      const status = b.dataset.act;
-      if (status === 'removed' && u.status === 'active' && !confirm(`Remove ${u.name} from the league? They won't be able to see it or make picks. You can restore them later.`)) return;
-      b.disabled = true;
-      try {
-        await updateDoc(ldoc('members', u.uid), { status, statusBy: me.uid, statusAt: serverTimestamp(), updatedAt: serverTimestamp() });
-        u.status = status;
-        syncRoster(users).catch(() => {});
-        flash = status === 'active' ? `${u.name} is in the league.` : `${u.name} removed.`;
-        draw();
-      } catch (e) { b.disabled = false; err(e); }
-    });
-    v.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => {
-      const u = users.find(x => x.uid === s.dataset.role);
-      const role = s.value;
-      if (role === 'admin' && !confirm(`Make ${u.name} a manager too? They could change everyone's roles, including yours. To just get help running the league, choose Co-manager.`)) { s.value = u.role; return; }
+        invite = code; draw(); say('New link made. The old one no longer works.');
+      } catch (x) { trouble(x); }
+    }
+  };
+  v.onsubmit = async e => {
+    e.preventDefault();
+    const name = e.target.name.value.trim().replace(/\s+/g, ' ');
+    if (name.length < 2) { say('Use at least 2 letters.'); return; }
+    try {
+      await updateDoc(ldoc(), { name, updatedAt: serverTimestamp() });
+      openLeague().name = name;
+      document.getElementById('leagueName').textContent = name;
+      draw(); say('League name saved.');
+    } catch (x) { trouble(x); }
+  };
+
+  /** One player: their role (the manager only) and removing them. */
+  function openEdit(u) {
+    const d = openSheet({ title: u.name, html: editHtml(u, me.role === 'admin') });
+    const sel = d.querySelector('[data-role]'), save = d.querySelector('[data-saverole]'), msg = d.querySelector('.errmsg');
+    const tell = x => { msg.hidden = false; msg.textContent = friendly(x); };
+    if (sel) sel.onchange = () => { save.disabled = sel.value === u.role; };
+    if (save) save.onclick = async () => {
+      const role = sel.value;
+      if (role === 'admin' && !await ask({ title: `Make ${u.name} a manager too?`, text: "They could change everyone's roles, including yours. To just get help running the league, choose Co-manager.", yes: 'Make manager' })) { sel.value = u.role; save.disabled = true; return; }
+      save.disabled = true;
       try {
         await updateDoc(ldoc('members', u.uid), { role, updatedAt: serverTimestamp() });
-        u.role = role; flash = `${u.name} is now a ${ROLE[role]}.`; draw();
-      } catch (e) { s.value = u.role; err(e); }
-    });
-  };
+        u.role = role; draw(); d.close(); say(`${u.name} is now a ${ROLE[role].toLowerCase()}.`);
+      } catch (x) { save.disabled = false; tell(x); }
+    };
+    d.querySelector('[data-remove]').onclick = async e => {
+      if (!await ask({ title: `Remove ${u.name}?`, text: "They won't be able to see the league or make picks. You can restore them later.", yes: 'Remove' })) return;
+      e.target.disabled = true;
+      try { await setStatus(u, 'removed'); d.close(); } catch (x) { e.target.disabled = false; tell(x); }
+    };
+  }
   draw();
 }

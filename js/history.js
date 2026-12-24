@@ -4,7 +4,7 @@
 // game (quarter scores come from the score feed). The board is rewound to each moment with the
 // replay model, so a quarter's points show up when that quarter ends. The picks are the ones
 // saved now, so hidden picks revealed later are used for earlier moments too.
-import { weekOdds } from './odds.js';
+import { weekOddsGently } from './odds.js';
 import { rewindBoard, GAME_MS } from './replay.js';
 import { lockTime } from './scoring.js';
 
@@ -33,7 +33,7 @@ export async function winHistory(weekData, board, nowMs, { sims = 2000, cache = 
     let players = cache.get(key);
     if (!players) {
       const b = rewindBoard(board, at);
-      const o = weekOdds(weekData, new Map(b.events.map(e => [e.id, e])), { now: at, sims });
+      const o = await weekOddsGently(weekData, new Map(b.events.map(e => [e.id, e])), { now: at, sims });
       players = Object.fromEntries(Object.entries(o.players).map(([p, x]) => [p, x.win]));
       // A game still being played may not have reached this moment yet: work it out again later.
       if (!board.events.some(e => e.state === 'in' && Date.parse(e.date) <= at)) cache.set(key, players);
@@ -42,7 +42,7 @@ export async function winHistory(weekData, board, nowMs, { sims = 2000, cache = 
     out.push({ at, players });
   }
   // The current moment from the board as it is now (not cached: it changes every refresh).
-  const o = weekOdds(weekData, new Map(current.events.map(e => [e.id, e])), { now: nowMs, sims });
+  const o = await weekOddsGently(weekData, new Map(current.events.map(e => [e.id, e])), { now: nowMs, sims });
   out.push({ at: nowMs, players: Object.fromEntries(Object.entries(o.players).map(([p, x]) => [p, x.win])), now: true });
   return out;
 }

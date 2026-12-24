@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+  <title>Sign-in and Manage states, Coach's Corner</title>
+  <link rel="stylesheet" href="../css/app.css"><link rel="stylesheet" href="../css/style.css">
+  <style>.ctl { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 16px; font-size: .875rem; border-bottom: 2px solid var(--ink); } .ctl a { color: inherit; } .ctl a.on { font-weight: 800; } .sheetbox { max-width: 560px; margin: 0 auto; background: var(--float); }</style>
+</head>
+<body>
+  <nav class="ctl" id="ctl"></nav>
+  <main id="view" class="page"></main>
+  <script>if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';</script>
+  <script type="module">
+    // Every state of sign-in and Manage, with made-up people. No sign-in, nothing saved. ?s= picks the case.
+    import { cases as desk } from './deskcases.js';
+    import { signInHtml, gateHtml } from '../js/auth.js';
+    const gate = html => () => `<div class="gate">${gateHtml(html)}</div>`;
+    const cases = { 'sign in': gate(signInHtml('in', false)), 'create account': gate(signInHtml('up', false)), 'invited': gate(signInHtml('up', true)), ...desk };
+    const s = new URLSearchParams(location.search).get('s') || 'manage';
+    document.getElementById('ctl').innerHTML = Object.keys(cases).map(c => `<a href="?s=${encodeURIComponent(c)}${location.hash}"${c === s ? ' class="on"' : ''}>${c}</a>`).join('');
+    document.getElementById('view').innerHTML = cases[s]();
+    document.getElementById('view').addEventListener('submit', e => e.preventDefault());
+    window.cases = Object.keys(cases); window.drawn = s;
+  </script>
+</body>
+</html>
