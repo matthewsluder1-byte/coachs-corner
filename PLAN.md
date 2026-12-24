@@ -95,7 +95,10 @@ leagues/{lid}              name, season, ownerUid
    payouts from the results (weekly prize split on ties). Every change is logged; players see the current fee and prizes.
    **Added:** a season fee counts as 18 weekly credits. The weekly prize, the season prizes, and money held for the
    playoffs and the loser pool can each be a set amount, an amount for each player in the league, or a percent.
-   Everyone active in the league counts. The playoff and loser pool contests themselves are still to be designed.
+   Everyone active in the league counts.
+   **Playoff contest (scoring, saving and rules built; screens to come):** pick every game each round; a round locks at its
+   first kickoff; every game counts the same; ties go to the closest Super Bowl total, then split; only 1st is paid.
+   Loser pool: rules agreed, not built.
 5. **Bring over the tracker pages.** Live (with the old Sweat tab folded in), Grid (was Picks), Season, the win-%
    chart and player cards, all from the league's own picks. The paste import and analyst-picks code is gone.
    Tabs: Pick, Live, Grid, Season, Money, and Manage for managers.

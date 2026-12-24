@@ -5,7 +5,9 @@
 import { db, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion, restartConnection } from './fb.js';
 import { ldoc, lcol, lcolIn, openLeague } from './league.js';
 import { lockTime, tiebreakerGameId } from './scoring.js';
+import { planRound } from './playoffs.js';
 
+/** week: 1-18, or a playoff round's key ('P1' to 'P4'). Everything below that takes a week takes either. */
 export const weekId = (season, week) => `${season}-${String(week).padStart(2, '0')}`;
 
 const dayName = ms => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long' }).format(new Date(ms));
@@ -38,11 +40,20 @@ export function planWeek(events) {
 }
 
 /** Manager/admin: write the week so players can pick. */
-export async function openWeek(season, week, events, me) {
-  const p = planWeek(events);
+export const openWeek = (season, week, events, me) => writeWeek(season, week, 2, planWeek(events), me);
+
+/** Manager/admin: open a playoff round. Never twice: a new lock time would leave picks already made behind. */
+export async function openRound(season, key, events, me) {
+  const p = planRound(key, events);
+  if (p.waiting) throw new Error(p.waiting);
+  if (await loadWeek(season, key)) throw new Error('This round is already open.');
+  await writeWeek(season, key, 3, p, me);
+}
+
+async function writeWeek(season, week, seasonType, p, me) {
   const groups = Object.fromEntries(Object.entries(p.groups).map(([k, g]) => [k, { lockAt: Timestamp.fromMillis(g.lockAtMs), games: g.games, label: g.label }]));
   await setDoc(ldoc('weeks', weekId(season, week)), {
-    season, week, seasonType: 2, games: p.games, groups,
+    season, week, seasonType, games: p.games, groups,
     tiebreakGameId: p.tiebreakGameId, tiebreakGroup: p.tiebreakGroup,
     openedBy: me.uid, openedAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });

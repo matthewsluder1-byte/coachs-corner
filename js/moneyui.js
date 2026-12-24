@@ -15,7 +15,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const day = t => (t?.toDate ? t.toDate().toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
 const TYPE = { payment: 'Paid in', payout: 'Prize paid out', adjust: 'Fee adjusted' };
 const PLACE = ['1st', '2nd', '3rd'];
-const sumShares = results => results.filter(r => r.week !== 'season').reduce((a, r) => a + Object.values(r.shares).reduce((x, y) => x + y, 0), 0);
+const sumShares = results => results.filter(r => typeof r.week === 'number').reduce((a, r) => a + Object.values(r.shares).reduce((x, y) => x + y, 0), 0);
 
 /** "$10 a player", "70%" or "$400". */
 const how = (type, x) => (type === 'percent' ? `${x}%` : type === 'player' ? `${fmtMoney(x)} a player` : fmtMoney(x));
@@ -97,10 +97,12 @@ export async function renderMoney(v, c) {
       </dl></section>`;
   }
   function winnersHtml() {
-    const end = seasonDoc(), weeks = d.results.filter(r => r.week !== 'season').reverse();
-    if (!weeks.length && !end) return '';
+    const end = seasonDoc(), weeks = d.results.filter(r => typeof r.week === 'number').reverse();
+    const po = d.results.find(r => r.week === 'playoffs');
+    if (!weeks.length && !end && !po) return '';
     const who = r => Object.entries(r.shares).sort((a, b) => b[1] - a[1]).map(([u, x]) => `${esc(nameOf(u))} <b>${fmtMoney(x)}</b>`).join(', ');
     return `<section class="mo-card"><h3>Winners</h3>
+      ${po ? `<p><b>Playoffs:</b> ${who(po) || po.winners.map(u => esc(nameOf(u))).join(', ') || 'No winner'}</p>` : ''}
       ${end ? `<p><b>Season:</b> ${who(end) || 'no prizes'}</p>` : ''}
       ${weeks.map(r => `<p class="mo-line"><span class="muted">Week ${r.week}</span> <span>${who(r) || r.winners.map(u => esc(nameOf(u))).join(', ') || 'No winner'}</span></p>`).join('')}</section>`;
   }
@@ -147,7 +149,7 @@ export async function renderMoney(v, c) {
   }
 
   function seasonHtml() {
-    const end = seasonDoc(), weeks = d.results.filter(r => r.week !== 'season');
+    const end = seasonDoc(), weeks = d.results.filter(r => typeof r.week === 'number');
     if (!weeks.some(r => r.week === WEEKS)) return '';
     const p = seasonPlan(), missing = Array.from({ length: WEEKS }, (_, i) => i + 1).filter(w => !weeks.some(r => r.week === w));
     return `<section class="mo-card"><h3>Season prizes</h3>
@@ -233,7 +235,7 @@ export async function renderMoney(v, c) {
       try {
         const lines = [
           ...(await loadMoneyLog(season)).map(m => ({ at: m.at, by: m.by, text: m.action === 'settings' ? `set the fee to ${fmtMoney(m.settings.fee)} ${m.settings.feeType === 'week' ? 'a week' : 'for the season'}, weekly prize ${how(m.settings.weeklyType, m.settings.weekly)}, season prizes ${[m.settings.first, m.settings.second, m.settings.third].map(x => how(m.settings.prizeType, x)).join(' / ')}${m.settings.playoffs ? `, held for the playoffs ${how(m.settings.playoffsType, m.settings.playoffs)}` : ''}${m.settings.loser ? `, held for the loser pool ${how(m.settings.loserType, m.settings.loser)}` : ''}`
-            : `saved ${m.rid.endsWith('season') ? 'the season prizes' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
+            : `saved ${m.rid.endsWith('season') ? 'the season prizes' : m.rid.endsWith('playoffs') ? 'the playoff winner' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
           ...d.ledger.map(e => ({ at: e.at, by: e.by, text: `${e.undoes ? 'undid: ' : 'recorded: '}${TYPE[e.type].toLowerCase()} ${fmtMoney(Math.abs(e.amount))}${e.type === 'adjust' ? (e.amount < 0 ? ' less' : ' more') : ''} for ${nameOf(e.uid)}${e.note ? ` (${e.note})` : ''}` })),
         ].sort((a, b) => b.at.toMillis() - a.at.toMillis());
         out.innerHTML = lines.map(l => `<p class="small"><span class="muted">${esc(day(l.at))}</span> · <b>${esc(nameOf(l.by))}</b> ${esc(l.text)}</p>`).join('') || 'Nothing yet.';
@@ -244,7 +246,7 @@ export async function renderMoney(v, c) {
   /** The chosen week's result: worked out from the picks and final scores, then saved by the manager. */
   async function drawWeek(el) {
     const saved = d.results.find(r => r.week === c.week);
-    const doneWeeks = d.results.map(r => r.week).filter(w => w !== 'season');
+    const doneWeeks = d.results.map(r => r.week).filter(w => typeof w === 'number');
     const head = `<h3>Week ${c.week} result</h3>`;
     const foot = `<p class="muted small">Choose another week at the top of the page. Saved so far: ${doneWeeks.length ? `week ${doneWeeks.join(', ')}` : 'none'}.</p>`;
     const put = html => { if (el.isConnected) el.innerHTML = head + html + foot; };

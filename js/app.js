@@ -609,7 +609,7 @@ const fmtWins = w => (Number.isInteger(w) ? String(w) : w.toFixed(1));
 /** The season table: saved week results plus the week being played, then the odds. Sets S.seasonData. */
 async function loadSeason(asked = false) {
   if (!S.results || Date.now() - S.resultsAt > (asked ? 3e3 : 10 * 60e3)) {
-    S.results = (await loadResults(S.season)).filter(r => r.week !== 'season');
+    S.results = (await loadResults(S.season)).filter(r => typeof r.week === 'number');
     S.resultsAt = Date.now();
   }
   const W = S.currentWeek, data = await loadPool(W);

@@ -22,7 +22,7 @@ export async function loadResults(season) {
     last = Math.max(last, r.at.toMillis());
     if (r.season === season) byId[d.id] = { id: d.id, week: r.week, players: r.players, winners: r.winners, prize: r.prize, shares: r.shares };
   });
-  const order = r => (r.week === 'season' ? 99 : r.week);
+  const order = r => ({ season: 99, playoffs: 100 }[r.week] ?? r.week);
   const all = Object.values(byId).sort((a, b) => order(a) - order(b));
   try { localStorage.setItem(key, JSON.stringify({ last, rows: all })); } catch { /* full or private mode */ }
   return all;
@@ -64,7 +64,7 @@ export function addEntry(season, by, { uid, type, amount, note = '' }, undoes = 
   return b.commit();
 }
 
-/** rid: '2027-01' for a week, '2027-season' for the season prizes. */
+/** rid: '2027-01' for a week, '2027-season' for the season prizes, '2027-playoffs' for the playoff contest. */
 export function saveResult(season, by, rid, { week, players, winners, total = null, prize, shares }) {
   const b = writeBatch(ldoc().firestore), log = doc(lcol('moneylog')), at = serverTimestamp();
   b.set(ldoc('results', rid), { season, week, players, winners, total, prize, shares, by, at, log: log.id });

@@ -160,6 +160,21 @@ test('results: season prizes can be saved, and everything needs a truthful log l
   await assertFails(result('boss', '2027-01', { noLog: true }));
   await assertFails(result('boss', '2027-01', { logged: { p2: 5000 } }));
 });
+test('results: the playoff winner, only once the Super Bowl has locked', async () => {
+  const sb = ms => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'leagues/L1/weeks/2027-P4'), { games: [], tiebreakGroup: 'x', groups: { x: { lockAt: Timestamp.fromMillis(Date.now() + ms), games: [] } } }));
+  await assertFails(result('boss', '2027-playoffs'));                    // the Super Bowl was never opened
+  await sb(3600e3);
+  await assertFails(result('boss', '2027-playoffs'));
+  await sb(-3600e3);
+  await assertFails(result('p1', '2027-playoffs'));
+  await assertFails(result('boss', '2027-playoffs', { noLog: true }));
+  await assertFails(result('boss', '2027-playoffs', { logged: { p2: 5000 } }));
+  await assertFails(result('boss', '2026-playoffs'));                    // another season's name
+  await assertFails(result('boss', '2027-P4'));                          // a round has no result of its own
+  await assertSucceeds(result('boss', '2027-playoffs'));
+  await assertSucceeds(getDoc(L(as('p2'), 'results/2027-playoffs')));
+  await assertFails(getDoc(L(as('other'), 'results/2027-playoffs')));
+});
 test('log: managers read it; nobody changes it or adds a line on its own', async () => {
   await assertSucceeds(setPlan('boss'));
   await assertSucceeds(getDocs(query(collection(as('co'), 'leagues/L1/moneylog'), where('season', '==', 2027))));
