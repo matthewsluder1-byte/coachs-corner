@@ -98,8 +98,7 @@ function drawWeeks() {
 function showWeek(w) {
   S.week = w;
   drawWeeks();
-  S.weekData = null; S.hist = null; S.board = null; S.poolState = 'loading'; S.poolErr = '';
-  delete $('#view').seasonShown;
+  S.weekData = null; S.seeded = null; S.hist = null; S.board = null; S.poolState = 'loading'; S.poolErr = '';
   prime();
   if (S.tab === 'pick') render();
   return refresh();
@@ -120,7 +119,7 @@ function decide() {
 function mark() {
   document.body.dataset.tab = S.tab;
   document.querySelectorAll('.tabs [data-tab]').forEach(b => (b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  $('#view').className = S.tab === 'pick' ? '' : 'old';
+  $('#view').className = S.tab === 'pick' || POOL_TABS.includes(S.tab) ? '' : 'old';
 }
 
 function openTab(tab) {
@@ -131,18 +130,25 @@ function openTab(tab) {
     S.tab = tab;
     mark();
     $('#view').replaceChildren();
-    if (tab === 'pick') render();
+    if (tab === 'pick' || (S.connected && pages?.canDraw(tab))) render();
     else { morph($('#view'), skeleton()); morph($('#panel'), ''); setBar(''); }
     scrollTo(0, scrolls[tab] || 0);
   };
-  if (document.startViewTransition) document.startViewTransition(swap).finished.catch(() => {}); else swap();
+  if (document.startViewTransition) { const t = document.startViewTransition(swap); t.ready.catch(() => {}); t.finished.catch(() => {}); }   // a quicker second tap skips it
+  else swap();
   if (tab !== 'pick') requestAnimationFrame(() => setTimeout(afterTab, 160));   // show the tap first, then do the work
 }
 
 /** Draws a page that needs more code or everyone's picks. */
 async function afterTab() {
   const tab = S.tab, top = scrolls[tab] || 0;
-  if (!S.connected) { if (tab === 'pick') render(); else morph($('#view'), skeleton()); return; }
+  if (!S.connected) {
+    if (tab === 'pick') { render(); return; }
+    if (!$('#view').firstChild) morph($('#view'), skeleton());
+    // Live and League can start from what's kept on this device, before the server has answered.
+    if (booted) need('pages').then(p => { if (!S.connected && S.tab === tab && S.week === booted.currentWeek && p.seedPool(booted)) render(); }).catch(() => {});
+    return;
+  }
   try {
     if (POOL_TABS.includes(tab)) {
       await need('pages');
@@ -171,14 +177,12 @@ function render() {
     if (!v.firstChild) morph(v, skeleton());
     return;
   }
-  morph($('#panel'), ''); setBar('');
-  if (!S.connected) return;
+  setBar('');
+  if (!POOL_TABS.includes(tab) || tab !== 'live') morph($('#panel'), '');
+  if (!S.connected && !(S.seeded && S.weekData && tab !== 'season')) return;
   if (POOL_TABS.includes(tab)) {
     if (!pages) { afterTab(); return; }
-    if (tab === 'live') { pages.renderLive(v); pages.loadHistory(); }
-    else if (tab === 'grid') v.innerHTML = pages.renderGrid();
-    else pages.renderSeason(v);
-    pages.refreshCard();
+    if (tab === 'season') pages.renderSeason(v); else pages.renderWeek(v);
     return;
   }
   S.managed = `${S.season}|${S.week}`;
@@ -221,12 +225,9 @@ const scoresIn = S.replay ? null : firstScores();
 document.addEventListener('click', e => {
   const t = e.target.closest?.('button[data-tab]');
   if (t) { t.closest('dialog')?.close(); openTab(t.dataset.tab); return; }
-  // Any player name on the page opens their card.
-  const p = e.target.closest?.('.plink, .board li[data-pid]');
-  if (p) pages?.openCard(p.dataset.pid);
 });
 $('#weekSel').addEventListener('change', e => { switchedWeek = true; decided = true; showWeek(+e.target.value).then(() => { if (POOL_TABS.includes(S.tab)) afterTab(); }); });
-addEventListener('cc-theme', () => { if (S.tab === 'pick') render(); });   // the logos differ in the dark
+addEventListener('cc-theme', () => { if (S.tab === 'pick' || POOL_TABS.includes(S.tab)) render(); });   // the logos differ in the dark
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S.replay) refresh(); });
 
 // Nothing is read from the league until the person is signed in and an active member (auth.js).

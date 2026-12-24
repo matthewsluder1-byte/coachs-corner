@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+  <title>Live, League and Season states, Coach's Corner</title>
+  <link rel="stylesheet" href="../css/app.css"><link rel="stylesheet" href="../css/style.css">
+  <style>.ctl { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 16px; font-size: .875rem; border-bottom: 2px solid var(--ink); } .ctl a { color: inherit; } .ctl a.on { font-weight: 800; } .sheetbox { max-width: 560px; margin: 0 auto; background: var(--float); }</style>
+</head>
+<body>
+  <nav class="ctl" id="ctl"></nav>
+  <div class="cols"><main id="view"></main><aside id="panel" class="panel"></aside></div>
+  <script>if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';</script>
+  <script type="module">
+    // Every state of Live, League, Season and their sheets. Real week 10 (2026) games, rewound to a moment;
+    // the players and all their picks are made up. No sign-in, nothing saved. ?s= picks the case.
+    import { cases, build } from './livecases.js';
+    import { update } from '../js/motion.js';
+    import { sheetHtml, morph } from '../js/ui.js';
+    const s = new URLSearchParams(location.search).get('s') || 'live-sunday';
+    document.getElementById('ctl').innerHTML = cases.map(c => `<a href="?s=${c}${location.hash}"${c === s ? ' class="on"' : ''}>${c.replace(/-/g, ' ')}</a>`).join('');
+    const data = await (await fetch('../design/week10.json')).json(), wide = matchMedia('(min-width: 1000px)');
+    const draw = over => {
+      const r = build(s, data, { wide: wide.matches, ...over });
+      document.body.dataset.tab = r.tab;
+      if (r.won) { document.getElementById('view').innerHTML = `<dialog class="won">${r.won}</dialog>`; document.querySelector('.won').showModal(); }
+      else update(document.getElementById('view'), r.sheet ? `<div class="sheetbox sheet">${sheetHtml(r.title, r.sheet)}</div>` : r.view);
+      morph(document.getElementById('panel'), r.panel || '');
+    };
+    draw(); wide.onchange = () => draw();
+    window.draw = draw; window.cases = cases; window.drawn = s;
+  </script>
+</body>
+</html>

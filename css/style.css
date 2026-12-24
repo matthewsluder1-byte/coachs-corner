@@ -1,23 +1,20 @@
-/* The older pages: Live, League, Season, Money, Manage, sign-in. Black and white for now; Stages C and D redo them.
+/* The older pages: Money, Manage, sign-in. Black and white for now; Stage D redoes them.
    Everything is kept inside .old (and the older dialogs), so none of it reaches the new header, dock or Pick tab. */
 :root {
   --bg: var(--page); --bg-2: var(--page); --surface: var(--page); --surface-3: var(--band);
   --line: var(--rule); --line-2: #8a8a86; --text: var(--ink); --text-2: var(--ink); --muted: var(--ink-2);
   --accent: var(--ink); --accent-ink: var(--page); --accent-soft: var(--band); --blue: var(--ink); --blue-soft: var(--band);
   --ok: var(--ink); --ok-bg: var(--band); --bad: var(--ink-2); --bad-bg: transparent; --warn: var(--ink); --warn-bg: var(--band);
-  --live: var(--ink); --open-bg: var(--band); --me-bg: var(--band); --gold: var(--ink); --silver: var(--ink); --bronze: var(--ink);
+  --live: var(--ink); --open-bg: var(--band); --me-bg: var(--band);
   --shadow: none; --radius: 0px; --radius-sm: 6px;
-  --s1: var(--ink); --s2: #d95926; --s3: #199e70; --s4: #b07400; --s5: #d55181;
 }
 :is(.old, dialog.card) {
 font-size: 15px; line-height: 1.45;
 p { margin: 1em 0; }
 .errmsg, .err { color: var(--ink); font-weight: 600; }
-.pk.win { font-weight: 800; }
-.pk.loss, .pk.none { font-weight: 400; text-decoration: line-through; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 18px; }
 .brand .logo { display: none; }
-.num, .score, .big b, .stats b { font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
 a { color: var(--blue); }
 h2 { font-size: 18px; font-weight: 700; margin: 4px 0 10px; }
 h3 { font-size: 12px; font-weight: 700; margin: 20px 0 8px; color: var(--muted); }
@@ -43,7 +40,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 .empty, .note { padding: 16px 0; color: var(--text-2); margin: 0 0 14px; }
 /* ---------- Cards ---------- */
-.odds, .histbox, .game, .ghsetup, .stimport, .tablewrap, .import {
+.import {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--open-bg); color: var(--muted); }
@@ -54,153 +51,19 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .chip.me { background: var(--blue-soft); border-color: transparent; color: var(--blue); }
 .chip.acc { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 
-/* ---------- Hero odds card (Live and Season) ---------- */
-.odds { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px 32px; padding: 20px 22px 18px; margin-bottom: 16px; position: relative; overflow: hidden; }
-@media (max-width: 759px) { .odds { grid-template-columns: 1fr; padding: 18px 16px 14px; } }
-.eyebrow { font-size: 11.5px; font-weight: 700; color: var(--muted); }
-.odds .big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 0 4px; }
-.odds .big b { font-size: 48px; line-height: 1; font-weight: 800; color: var(--accent); }
-.odds .big.out b { color: var(--muted); }
-.odds .big span { font-size: 14px; color: var(--text-2); }
-.meter { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin: 10px 0 12px; }
-.meter > i { display: block; height: 100%; min-width: 4px; border-radius: 99px; background: var(--accent); }
-.statrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.note2 { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.4; }
-.rank-list, .roots { list-style: none; padding: 0; margin: 6px 0 0; }
-.rank-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.rank-list li:last-child, .roots li:last-child { border-bottom: 0; }
-.rank-list .bar { grid-column: 1 / -1; height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
-.rank-list .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
-.rank-list li.me .bar i { background: var(--blue); }
-.rank-list li.me .plink { color: var(--blue); }
-.rank-list .num { font-weight: 700; }
-.roots li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.roots .num { margin-left: auto; font-weight: 700; white-space: nowrap; }
-.roots .from { color: var(--muted); font-weight: 500; }
-.roots .to { color: var(--ok); }
-.teamchip { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
-.teamchip img { width: 22px; height: 22px; object-fit: contain; }
-.sub2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
-
-/* ---------- Game cards ---------- */
-.section-title { display: flex; align-items: baseline; gap: 8px; margin: 22px 2px 10px; }
-.section-title h2 { margin: 0; }
-.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.game { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.game.in { border-color: color-mix(in srgb, var(--live) 50%, var(--line)); }
-.gtop { display: flex; gap: 8px; align-items: center; font-size: 12px; min-height: 22px; }
-.gtop .net { margin-left: auto; color: var(--muted); font-weight: 600; }
-.gstatus { font-weight: 700; color: var(--text-2); }
-.gstatus.live { color: var(--live); display: inline-flex; align-items: center; gap: 6px; }
-.gstatus.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--live); }
-.gstatus.final { color: var(--muted); }
-.team { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; padding: 2px 0; }
-.team img { width: 30px; height: 30px; object-fit: contain; }
-.team .nm { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.team .abbr { font-weight: 800; font-size: 16px; }
-.team .rec { font-size: 11.5px; color: var(--muted); }
-.team .score { font-size: 26px; font-weight: 800; min-width: 2ch; text-align: right; }
-.team.lost { opacity: .42; }
-.team.won .score { color: var(--accent); }
-.ball { color: var(--warn); font-size: 10px; }
-.sit { font-size: 12px; color: var(--warn); font-weight: 600; }
-.wpbar { margin-top: 2px; }
-.wpbar .lbl { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
-.wpbar .lbl .fav { color: var(--text); }
-.wpbar .track { display: flex; height: 6px; border-radius: 99px; overflow: hidden; background: var(--surface-3); gap: 2px; }
-.wpbar .track i { display: block; height: 100%; }
-.line { font-size: 11.5px; color: var(--muted); }
-.wp { color: var(--text); font-weight: 600; }
-.pool { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; padding-top: 9px; margin-top: 2px; border-top: 1px solid var(--line); }
-.pool .split { color: var(--muted); margin-left: auto; }
-.model { font-size: 12.5px; padding-top: 8px; border-top: 1px dashed var(--line-2); }
-.model summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
-.model summary .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model summary::-webkit-details-marker { display: none; }
-.model summary::after { content: "\25BE"; color: var(--muted); margin-left: auto; transition: transform .15s; }
-.model[open] summary::after { transform: rotate(180deg); }
-.model ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
-.model li { padding: 8px 10px; background: var(--surface-3); border-radius: 10px; line-height: 1.35; }
-
-/* ---------- Win % chart ---------- */
-.histbox { padding: 16px 18px; margin-bottom: 16px; }
-.histbox h3 { margin: 0 0 10px; }
-.chart .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 6px; color: var(--text-2); }
-.chart .plot { position: relative; touch-action: pan-y; }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart .gl { stroke: var(--line); stroke-width: 1; }
-.chart .dl { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 3 3; }
-.chart .ax { fill: var(--muted); font-size: 10px; font-family: inherit; }
-.chart .ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.chart .ln.me { stroke-width: 3; }
-.chart .dot { stroke: var(--surface); stroke-width: 2; }
-.chart .xh { stroke: var(--muted); stroke-width: 1; }
-.chart .tip { position: absolute; top: 0; min-width: 150px; padding: 8px 10px; font-size: 12px; background: var(--surface-3); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); pointer-events: none; }
-.chart .tip[hidden] { display: none; }
-.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.ln.s1 { stroke: var(--s1); } .dot.s1 { fill: var(--s1); } .sw.s1 { background: var(--s1); }
-.ln.s2 { stroke: var(--s2); } .dot.s2 { fill: var(--s2); } .sw.s2 { background: var(--s2); }
-.ln.s3 { stroke: var(--s3); } .dot.s3 { fill: var(--s3); } .sw.s3 { background: var(--s3); }
-.ln.s4 { stroke: var(--s4); } .dot.s4 { fill: var(--s4); } .sw.s4 { background: var(--s4); }
-.ln.s5 { stroke: var(--s5); } .dot.s5 { fill: var(--s5); } .sw.s5 { background: var(--s5); }
-
 /* ---------- Tables ---------- */
-.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13.5px; }
 th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 thead th { background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 700; }
 tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td, tbody tr:hover th { background: color-mix(in srgb, var(--surface-3) 75%, var(--surface)); }
 .num { text-align: right; }
-tr.me th, tr.me td:not(.pk.win, .pk.loss, .pk.none) { background: var(--me-bg) !important; }
-tr.me th.pname { }
 
-.grid th.g { text-align: center; font-size: 10.5px; line-height: 1.2; padding: 8px 6px; }
-.grid th.g.tb { color: var(--warn); }
-.grid .pname { position: sticky; left: 0; background: var(--surface); z-index: 1; max-width: 13em; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.grid thead .pname { z-index: 3; }
-.grid tr.model th, .grid tr.model td { background: var(--accent-soft); font-weight: 700; }
-.pk { text-align: center; font-size: 11.5px; font-weight: 700; padding: 6px 4px; }
-.pk.win { color: var(--ok); background: var(--ok-bg); }
-.pk.loss, .pk.none { color: var(--bad); background: var(--bad-bg); }
-.pk.open { color: var(--text-2); }
-.pk.hidden, .pk.pending-none, .pk.unknown { color: var(--muted); font-weight: 500; }
-span.pk { display: inline-block; padding: 2px 8px; border-radius: 6px; }
-.legendrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 2px 10px; font-size: 12.5px; color: var(--muted); }
-
-/* Rank badge and odds cells (Season) */
-.rk { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 99px; font-weight: 800; font-size: 12px; background: var(--surface-3); color: var(--text-2); }
-.rk.r1 { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
-.rk.r2 { background: color-mix(in srgb, var(--silver) 22%, transparent); color: var(--silver); }
-.rk.r3 { background: color-mix(in srgb, var(--bronze) 22%, transparent); color: var(--bronze); }
-.pctcell { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.pctcell .mini { width: 34px; height: 5px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
-.pctcell .mini i { display: block; height: 100%; background: var(--accent); }
-.season th.sort { cursor: pointer; user-select: none; }
-.season th.sort:hover { color: var(--text); }
-.season th.sort.on { color: var(--accent); }
-.season td.wk.won { color: var(--ok); font-weight: 800; }
-.season td.wk.open { color: var(--muted); font-style: italic; }
-.season .pname { position: sticky; left: 0; background: var(--surface); z-index: 1; font-weight: 600; }
-.season thead .pname { z-index: 3; }
-.season > p.muted.small { margin: 8px 2px; }
-
-/* ---------- Player card (dialog; a bottom sheet on phones) ---------- */
-.plink { all: unset; cursor: pointer; font-weight: inherit; }
-.plink:hover, .plink:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+/* ---------- Older dialogs ---------- */
 .card .head { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 2; }
 .card .head h2 { margin: 0; font-size: 18px; }
 .card .head button { margin-left: auto; padding: 6px 14px; border-radius: 99px; }
 .card .body { padding: 14px 18px 22px; }
-.avatar { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 800; font-size: 14px; background: var(--accent-soft); color: var(--accent); flex: none; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
-.stats div { background: var(--surface-3); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
-.stats b { display: block; font-size: 22px; font-weight: 800; margin-top: 2px; }
-.badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--surface-3); color: var(--text-2); }
-.badge.ok { background: var(--ok-bg); color: var(--ok); } .badge.bad { background: var(--bad-bg); color: var(--bad); }
-.needs { list-style: none; padding: 0; margin: 6px 0; font-size: 13.5px; }
-.needs li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.needs li .num { margin-left: auto; font-weight: 700; }
 
 /* ---------- Messages ---------- */
 .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
@@ -210,69 +73,6 @@ span.pk { display: inline-block; padding: 2px 8px; border-radius: 6px; }
 .warn { background: var(--warn-bg); color: var(--warn); }
 p.ok { background: var(--ok-bg); border-radius: 12px; padding: 10px 14px; }
 table.list td select { max-width: 220px; }
-
-/* ---------- Grid: desktop table vs phone leaderboard ---------- */
-@media (max-width: 759px) { .only-desktop { display: none; } }
-@media (min-width: 760px) { .only-phone { display: none; } }
-.board { list-style: none; padding: 0; margin: 0 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
-.board li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.board li:last-child { border-bottom: 0; }
-.board li:active { background: var(--surface-3); }
-.board li.me { background: var(--me-bg); }
-.board li.pinned .rk { color: var(--blue); background: var(--blue-soft); }
-.board .who { display: flex; flex-direction: column; min-width: 0; font-weight: 600; }
-.board .who .plink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board .pctcell b { min-width: 3.2em; text-align: right; }
-.picklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-.pickrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--surface-3); border-radius: 10px; }
-.pickrow .pk { border-radius: 6px; padding: 2px 8px; }
-
-/* ---------- Season podium ---------- */
-.podium { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: end; gap: 8px; margin-top: 10px; }
-.podium .spot { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.podium .who { font-weight: 700; font-size: 13.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.podium .p { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.podium .step { width: 100%; border-radius: 12px 12px 4px 4px; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
-.podium .s1 .step { height: 92px; background: var(--band); color: var(--gold); }
-.podium .s2 .step { height: 66px; background: var(--band); color: var(--silver); }
-.podium .s3 .step { height: 48px; background: var(--band); color: var(--bronze); }
-.podium .s1 .p { color: var(--gold); }
-
-
-/* ---------- Games that matter ---------- */
-
-.sgl { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; align-items: start; }
-.sg { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
-.sg.in { border-color: color-mix(in srgb, var(--live) 50%, var(--line)); }
-.sg.post { opacity: .8; }
-.sg summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; }
-.sg summary::-webkit-details-marker { display: none; }
-.sg[open] summary { background: var(--surface-3); }
-.sgs { font-size: 11.5px; line-height: 1.25; }
-.sgs .gstatus.live { font-size: 11.5px; }
-.sgteams { display: grid; gap: 3px; min-width: 0; }
-.sgt { display: grid; grid-template-columns: 22px auto 1fr auto; align-items: center; gap: 7px; }
-.sgt img { width: 22px; height: 22px; object-fit: contain; }
-.sgt .abbr { font-weight: 800; font-size: 14.5px; }
-.sgt .score { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; grid-column: 4; }
-.sgt.lost { opacity: .45; }
-.sgt.won .score { color: var(--accent); }
-.sgt.root .abbr { color: var(--accent); }
-.sgt .ball { color: var(--warn); font-size: 9px; }
-.sgr { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 86px; text-align: right; }
-.rootlbl { font-size: 10px; font-weight: 700; color: var(--muted); }
-.wpbig { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wpbig.acc { color: var(--accent); }
-.impact { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
-.sgfx { padding: 10px 14px 12px; display: grid; gap: 6px; border-top: 1px solid var(--line); font-size: 13px; }
-.fx { display: grid; grid-template-columns: 78px 1fr; gap: 8px; align-items: baseline; }
-.fx .k { font-size: 10.5px; font-weight: 700; color: var(--muted); }
-.fx .from { color: var(--muted); } .fx .to { color: var(--ok); font-weight: 700; }
-@media (max-width: 759px) {
-  .sg summary { grid-template-columns: 58px 1fr auto; gap: 8px; padding: 10px; }
-  .sgr { min-width: 78px; }
-  .fx { grid-template-columns: 70px 1fr; }
-}
 
 /* ---------- Sign-in gate and account (Phase 1) ---------- */
 .authbox { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 26px 22px 20px; box-shadow: var(--shadow); }

@@ -11,7 +11,7 @@ export const S = {
   hist: null, histKey: '', histCache: new Map(), histRun: 0,   // win-% over time
   results: null, resultsAt: 0, curBoard: null,
   seasonData: null, seasonSort: { key: 'rank', dir: 1 }, seasonRun: 0, seasonOddsCache: null, gameCounts: {},
-  cardPid: null, openGames: new Set(),
+  cardPid: null, seeded: null,                   // seeded: this week as kept on the device, until the server answers
   render: () => {}, setStatus: () => {},         // filled in by app.js
 };
 export const POOL_TABS = ['live', 'grid', 'season'];    // the pages that need everyone's picks

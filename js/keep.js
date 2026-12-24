@@ -1,6 +1,6 @@
 // The last things this person saw, kept in their browser so the app can show them at once next time.
-// One copy per account and league: the current week's games, their own picks, and the scores. Nothing the rules
-// wouldn't let them read: nobody else's picks (those are kept apart by picks.js, and only after the lock).
+// One copy per account and league: the current week's games, their own picks, the scores, and the members' names.
+// Nothing the rules wouldn't let them read: nobody else's picks (those are kept apart by picks.js, only after the lock).
 // Everything here is wiped when they sign out or lose access.
 const LAST = 'cc.last';
 const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };

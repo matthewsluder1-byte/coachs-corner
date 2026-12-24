@@ -17,13 +17,13 @@ import { logo, logoOnColor, teamStyle } from './look.js';
 import { gameResult } from './scoring.js';
 import { todo } from './moment.js';
 
-const TICK = '<svg class="tick" viewBox="0 0 15 12" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1.5 6.2l4 4L13.5 1.6"/></svg>';
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const TICK = '<svg class="tick" viewBox="0 0 15 12" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1.5 6.2l4 4L13.5 1.6"/></svg>';
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const clockTime = ms => {
   const d = new Date(ms);
   return d.getHours() === 12 && !d.getMinutes() ? 'noon' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
 };
-const dayName = ms => new Date(ms).toLocaleDateString([], { weekday: 'long' });
+export const dayName = ms => new Date(ms).toLocaleDateString([], { weekday: 'long' });
 const upper = s => s[0].toUpperCase() + s.slice(1);
 const ord = n => ['1st', '2nd', '3rd', '4th'][n - 1] || (n === 5 ? 'OT' : `${n - 4}OT`);
 export const gameClock = e => (/half/i.test(e.detail) ? 'Half' : /delay/i.test(e.detail) ? 'Delayed' : `${ord(e.period)} ${e.displayClock}`.trim());
@@ -175,7 +175,8 @@ export function panelHtml(m) {
 }
 
 // ---------- one locked game, in a sheet ----------
-export function gameSheetHtml(m, id) {
+/** extra: HTML shown above everyone's picks (what the game means for you, on Live). */
+export function gameSheetHtml(m, id, extra = '') {
   const g = m.week.games.find(x => x.id === id), e = m.events.get(id), rev = m.reveal?.[g.group];
   const started = e && e.state !== 'pre' && e.away.score != null;
   const status = !e ? '' : e.state === 'in' ? gameClock(e) : e.state === 'post' ? (e.completed ? 'Final' : e.detail || 'Not played') : `${dayName(Date.parse(g.kickoff))} at ${clockTime(Date.parse(g.kickoff))}`;
@@ -187,9 +188,9 @@ export function gameSheetHtml(m, id) {
       ${list ? `<p class="gs-n num">${plural(list.length, 'pick')}</p>${list.length ? `<ul class="gs-who">${who(list)}</ul>` : ''}` : ''}</section>`;
   };
   const none = rev?.filter(x => !x.picks[id]) || [], tb = id === m.week.tiebreakGameId && rev?.filter(x => x.tiebreak != null).sort((a, b) => a.tiebreak - b.tiebreak);
-  return `<p class="${e?.state === 'in' ? 'tab-clock still num' : 'dim'}">${esc(status)}${e?.broadcast && e.state !== 'post' ? ` on ${esc(e.broadcast)}` : ''}</p>
+  return `<p class="${e?.state === 'in' ? 'tab-clock still num' : 'dim'}">${esc(status)}${e?.broadcast && e.state !== 'post' ? ` on ${esc(e.broadcast)}` : ''}</p>${extra}
     <div class="gs">${team('away')}${team('home')}</div>
-    ${rev ? '' : `<p class="dim">Everyone's picks will show here in a moment.</p>`}
+    ${rev ? '' : `<p class="dim gs-wait">${isLocked(m, g.group) ? "Everyone's picks will show here in a moment." : "Everyone's picks show here once this game locks."}</p>`}
     ${none.length ? `<h3 class="gs-h">No pick</h3><ul class="gs-who">${who(none)}</ul>` : ''}
     ${tb?.length ? `<h3 class="gs-h">Tiebreaker guesses</h3><ul class="gs-tb">${tb.map(x => `<li><b class="num">${x.tiebreak}</b> ${esc(x.uid === m.meId ? 'You' : m.names?.[x.uid] || 'Player')}${x.mgr?.tiebreak === x.tiebreak ? ' <span class="dim">(set by manager)</span>' : ''}</li>`).join('')}</ul>` : ''}`;
 }

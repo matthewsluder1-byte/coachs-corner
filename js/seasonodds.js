@@ -11,7 +11,7 @@
 //   - A player skips a week (0 points, pool rule) with their own historical skip rate.
 //   - Ties on total: lowest average Monday miss wins. Future misses are drawn around each player's
 //     own average so far.
-import { weekOdds, rng } from './odds.js';
+import { weekWork, gently, rng } from './odds.js';
 import { gameResult, isTeam } from './scoring.js';
 
 const Q_PRIOR = 0.66, Q_WEIGHT = 30;      // how often the pool's majority pick wins (NFL favorites: ~2/3)
@@ -58,7 +58,14 @@ export function calibrate(weeks) {
  * @returns { players: { pid: { p1, p2, p3, top3, expTotal } }, sims, weeksLeft,
  *            swing: [{ gameId, team, other, ifTeam, ifOther, p1Team, p1Other }] }   // for focus, biggest effect first
  */
-export function seasonOdds({ rows, current = null, futureWeeks = [], enter = {}, cal = calibrate([]), sims = 5000, seed = 11, now = Date.now(), focus = null }) {
+export function seasonOdds(o) {
+  const run = work(o);
+  for (;;) { const s = run.next(); if (s.done) return s.value; }
+}
+/** The same numbers, with a breather for the page every few milliseconds of work. */
+export const seasonOddsGently = (o, ms) => gently(work(o), ms);
+
+function* work({ rows, current = null, futureWeeks = [], enter = {}, cal = calibrate([]), sims = 5000, seed = 11, now = Date.now(), focus = null }) {
   const P = rows.length;
   const idx = new Map(rows.map((r, i) => [r.pid, i]));
   const base = new Float64Array(P), missSum0 = new Float64Array(P), missN0 = new Float64Array(P), meanMiss = new Float64Array(P);
@@ -79,7 +86,7 @@ export function seasonOdds({ rows, current = null, futureWeeks = [], enter = {},
   let openIdx = [], gmRef = null, outc = null;   // this week's open games and each sim's results (for focus)
   if (current) {
     let s = 0, map = null;
-    weekOdds(current.data, current.events, { now, sims, seed, onSim: (score, pids, homeWon, open, gm) => {
+    yield* weekWork(current.data, current.events, { now, sims, seed, onSim: (score, pids, homeWon, open, gm) => {
       map ||= pids.map(p => idx.get(p));
       for (let j = 0; j < pids.length; j++) { const i = map[j]; if (i !== undefined) cur[s * P + i] = score[j]; }
       if (fi !== undefined) {
@@ -91,6 +98,7 @@ export function seasonOdds({ rows, current = null, futureWeeks = [], enter = {},
     for (const pid of Object.keys(current.data.picks)) { const i = idx.get(pid); if (i !== undefined) inCur[i] = 1; }
   }
 
+  yield;
   const r = rng(seed + 1);
   const expMiss = m => -m * Math.log(1 - r());
   const tot = new Float64Array(P), ms = new Float64Array(P), mn = new Float64Array(P);
@@ -103,6 +111,7 @@ export function seasonOdds({ rows, current = null, futureWeeks = [], enter = {},
   const better = (a, b) => tot[a] > tot[b] || (tot[a] === tot[b] && avg(a) < avg(b));
 
   for (let s = 0; s < sims; s++) {
+    if (s % 20 === 0) yield;
     for (let i = 0; i < P; i++) { tot[i] = base[i] + cur[s * P + i]; ms[i] = missSum0[i]; mn[i] = missN0[i]; }
     if (current) for (let i = 0; i < P; i++) if (inCur[i]) { ms[i] += expMiss(meanMiss[i]); mn[i]++; }
     for (const g of futureWeeks) {
