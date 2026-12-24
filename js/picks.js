@@ -5,6 +5,8 @@
 import { db, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion, restartConnection } from './fb.js';
 import { ldoc, lcol, lcolIn, openLeague } from './league.js';
 import { lockTime, tiebreakerGameId } from './scoring.js';
+import { timesMissing } from './espn.js';
+export { timesMissing };
 
 export const weekId = (season, week) => `${season}-${String(week).padStart(2, '0')}`;
 
@@ -39,6 +41,7 @@ export function planWeek(events) {
 
 /** Manager/admin: write the week so players can pick. */
 export async function openWeek(season, week, events, me) {
+  if (timesMissing(events)) throw new Error('The NFL hasn\'t set every kickoff time yet, so picks can\'t open.');
   const p = planWeek(events);
   const groups = Object.fromEntries(Object.entries(p.groups).map(([k, g]) => [k, { lockAt: Timestamp.fromMillis(g.lockAtMs), games: g.games, label: g.label }]));
   await setDoc(ldoc('weeks', weekId(season, week)), {

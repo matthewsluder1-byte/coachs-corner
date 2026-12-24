@@ -61,6 +61,7 @@ export function normEvent(e) {
     neutral: !!c.neutralSite,
     state: st.type?.state,            // 'pre' | 'in' | 'post'
     completed: !!st.type?.completed,
+    timeSet: c.timeValid !== false,   // false: the NFL hasn't picked a time yet, and `date` is only a placeholder
     detail: st.type?.shortDetail || '',
     period: st.period || 0,
     clock: st.clock ?? null,          // seconds left in the quarter
@@ -84,3 +85,9 @@ export async function fetchLine(eventId) {
   const p = (j.pickcenter || [])[0];
   return p ? parseLine(p.details, p.overUnder, p.provider?.name) : null;
 }
+
+/**
+ * How many games have no real kickoff time yet. ESPN gives them a made-up one (all of week 18 says Saturday 11 PM until
+ * the week before), and a week opened with it would lock at the wrong moment for good.
+ */
+export const timesMissing = events => events.filter(e => e.state === 'pre' && e.timeSet === false).length;

@@ -200,6 +200,7 @@ export function notOpenHtml(m) {
   const { manager, plan, opening, problem } = m.notOpen || {};
   if (!manager) return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2><p>Your manager opens each week a few days before the first game.</p></section>`;
   if (!plan) return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2><p>The list of games couldn't be loaded from ESPN, so it can't be opened right now. Try again in a minute.</p></section>`;
+  if (plan.noTime) return `<section class="msg"><h2>Week ${m.weekNo} can't open yet</h2><p>The NFL hasn't set the kickoff time for ${plan.noTime === plan.games.length ? 'any of its games' : plural(plan.noTime, 'game')}, and picks lock by kickoff. For the last week of the season, times usually come out the Sunday night before.</p></section>`;
   const groups = Object.values(plan.groups).sort((a, b) => a.lockAtMs - b.lockAtMs), tb = plan.games.find(g => g.id === plan.tiebreakGameId);
   return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2>
     <p>Open it and everyone can pick these ${plan.games.length} games. Only managers see this.</p>

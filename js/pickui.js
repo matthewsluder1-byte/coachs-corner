@@ -295,7 +295,7 @@ function model() {
     weekNo: ctx.week, now: Date.now(), warm, week: st.week, entry: cur, events: new Map((ctx.board?.events || []).map(e => [String(e.id), e])),
     save: saveState(), tbNote: st.tbNote, reveal: st.reveal, names: st.roster, meId: ctx.me.uid,
     copy: st.stale ? null : { leagues: others, busy: st.copying },
-    notOpen: st.week ? null : { manager, opening: st.opening, problem: st.openErr, plan: manager && api && ctx.board?.events?.length ? api.planWeek(ctx.board.events) : null },
+    notOpen: st.week ? null : { manager, opening: st.opening, problem: st.openErr, plan: manager && api && ctx.board?.events?.length ? { ...api.planWeek(ctx.board.events), noTime: api.timesMissing(ctx.board.events) } : null },
   };
 }
 

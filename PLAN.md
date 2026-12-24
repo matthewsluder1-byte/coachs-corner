@@ -29,10 +29,10 @@ The tracker keeps running unchanged for the rest of 2026.
 | Name and address | **Coach's Corner**, at `https://coachscorner.web.app` (before that, `matthewsluder1-byte.github.io/coachs-corner`). |
 | Cost | $0. |
 
-## Setup: GitHub Pages + Firebase (both free)
+## Setup: Firebase (free)
 
-- **The site:** a static page on GitHub Pages from a new repository, same as now. No build tools; Firebase's
-  JavaScript is loaded from Google's CDN.
+- **The site:** a static page on Firebase Hosting (it began on GitHub Pages, whose address now forwards). No build tools;
+  Firebase's JavaScript is loaded from Google's CDN.
 - **Firebase (Spark plan, no credit card):**
   - **Authentication** handles sign-in and sends the password-reset emails itself.
   - **Firestore** (the database) holds players, picks and money.
@@ -54,7 +54,7 @@ disaster on a Sunday. The design keeps well under:
 - Finished weeks are stored as one small results document each, so the Season page reads a few
   documents, not every pick.
 - Estimate for 100 players on two devices each: about 30,000 reads in a typical week, with Sunday the
-  busiest day at about 15,000. The admin page will show the day's usage.
+  busiest day at about 15,000. The Firebase console shows the day's usage.
 
 ## Data (Firestore)
 
@@ -104,9 +104,9 @@ leagues/{lid}              name, season, ownerUid
    - Season counts the results managers save on the Money tab, plus the week being played. A finished week nobody
      has saved is listed as "not counted yet".
    - People removed from a league stop counting, but keep their name on old results.
-6. **Launch prep.** A dry run with a few players on 2026 playoff games or a replayed week. Invite everyone
-   for 2027. Write the README (setup, weekly routine for the manager, every assumption, and what breaks if
-   ESPN changes).
+6. **Launch prep.** A dry run with a few players on a real week, 2026 week 17 ([DRY-RUN.md](DRY-RUN.md)), then invite everyone
+   for 2027. The README has the manager's weekly routine, every assumption, and what breaks if ESPN changes.
+   A week can't be opened until the NFL has set all its kickoff times (week 18 has none until the week before).
 
 ## Open questions
 

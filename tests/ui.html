@@ -62,6 +62,7 @@
       ['Everyone\'s picks for a game', sheet('Bills at Chiefs', gameSheetHtml(model([live], { ...P, tbId: '1', reveal: { 'L-2': [{ uid: 'me', picks: { 1: 'BUF' }, tiebreak: 41 }, { uid: 'b', picks: { 1: 'KC' }, tiebreak: 50 }, { uid: 'c', picks: { 1: 'KC' }, tiebreak: 44, mgr: { picks: { 1: 'KC' }, tiebreak: 44 } }, { uid: 'd', picks: { 1: 'BUF' } }, { uid: 'e', picks: {} }] } }), '1'))],
       ['Week not open: player', pickHtml({ week: null, weekNo: 1, now: NOW, notOpen: { manager: false } })],
       ['Week not open: manager', pickHtml({ week: null, weekNo: 1, now: NOW, notOpen: { manager: true, plan: { games: model(four).week.games, tiebreakGameId: '4', groups: { a: { label: 'Sunday games', lockAtMs: NOW + 5 * H }, b: { label: 'Thursday game', lockAtMs: NOW - 60 * H } } } } })],
+      ['Week not open: no kickoff times yet', pickHtml({ week: null, weekNo: 18, now: NOW, notOpen: { manager: true, plan: { games: model(four).week.games, noTime: 4, groups: {} } } })],
       ['Nothing to show yet', skeleton(2)],
     ];
     function sheet(title, html) { return `<div class="sheetbox">${sheetHtml(title, html)}</div>`; }
