@@ -11,12 +11,13 @@ export function todo(week, entryOf, now = Date.now()) {
 
 /**
  * Something left to pick -> Pick. Games on -> Live. Picks in and games still to come -> Live. Week over -> League.
+ * loser: a loser pool pick is still to be made.
  * events: the week's games from the score feed (may be empty if it couldn't be reached).
  */
-export function openingTab({ week, entryOf, events = [], now = Date.now() }) {
+export function openingTab({ week, entryOf, events = [], loser = false, now = Date.now() }) {
   if (!week) return 'pick';
   const t = todo(week, entryOf, now);
-  if (t.missing.length || t.tb) return 'pick';
+  if (t.missing.length || t.tb || loser) return 'pick';
   if (events.length && events.every(e => e.state === 'post')) return 'grid';
   return 'live';
 }

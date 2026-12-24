@@ -24,6 +24,11 @@ rules_version = '2';
 //     - You write only your own entry, only before its lock (Google's clock), only for that group's games.
 //     - Before the lock, only you can read it. After the lock, every active member can.
 //
+//   The loser pool is one more group in each week: groups.loser = { lockAt: the week's first lock, games: ['loser'], teams }.
+//     A loser pick is an entry in that group: picks: { loser: team }. Each one is saved together with
+//   loser/{season_uid}    { uid, season, wid, teams: {season-week: team}, updatedAt }   that person's used teams, private to
+//                         them. No team can be in it twice, so none can be used twice in a season.
+//
 //   weeks/{wid}/status/{uid_groupId}
 //                         { uid, group, games: [gameIds picked], tiebreak: bool, updatedAt }
 //     Which games someone has picked, never which team. Saved together with the picks, and must match them.
@@ -43,7 +48,8 @@ rules_version = '2';
 //                         entry, and by exactly its amount.
 //   results/{rid}     { season, week, players: {uid: {correct, miss}}, winners, total, prize, shares: {uid: cents}, by, at, log }
 //                         rid = {season-week}, saved by a manager after the week locks, or {season}-season for the
-//                         season prizes. Members read. The numbers come from the manager's page: rules can't add up scores.
+//                         season prizes, or {season}-loser for the loser pool (total = the week it ended, which must have
+//                         locked). Members read. The numbers come from the manager's page: rules can't add up scores.
 //   moneylog/{id}     { action: settings|result, season, by, at, settings | rid + shares }   add-only; managers read
 //                         Every change to money/ and results/ needs one that says the same thing, in the same save.
 //
@@ -219,6 +225,13 @@ service cloud.firestore {
           // Your own entries any time; everyone's once that group has locked.
           allow read: if isMember() && (resource.data.uid == request.auth.uid || resource.data.lockAt <= request.time);
 
+          // One team that plays this week, noted in the same step among the teams this person has used.
+          function used() { return getAfter(/databases/$(database)/documents/leagues/$(lid)/loser/$(string(week().season) + '_' + newEntry().uid)).data; }
+          function validLoser() {
+            return newEntry().picks.keys().hasOnly(['loser']) && newEntry().picks.loser in group().teams
+              && used().updatedAt == request.time && used().wid == wid && used().teams[wid] == newEntry().picks.loser;
+          }
+
           // What every save must satisfy, whoever makes it.
           function validSave() {
             return eid == newEntry().uid + '_' + newEntry().group
@@ -232,6 +245,7 @@ service cloud.firestore {
               && (newEntry().get('tiebreak', null) == null
                   || (newEntry().tiebreak is int && newEntry().tiebreak >= 0 && newEntry().tiebreak <= 200
                       && newEntry().group == week().tiebreakGroup))
+              && (newEntry().group != 'loser' || validLoser())
               // The status the manager sees is saved in the same step.
               && getAfter(/databases/$(database)/documents/leagues/$(lid)/weeks/$(wid)/status/$(eid)).data.updatedAt == request.time;
           }
@@ -298,6 +312,27 @@ service cloud.firestore {
 
           allow delete: if false;
         }
+      }
+
+      // ---------- loser pool: the teams each person has used ----------
+      match /loser/{id} {
+        function u() { return request.resource.data; }
+        function pick() { return getAfter(/databases/$(database)/documents/leagues/$(lid)/weeks/$(u().wid)/entries/$(u().uid + '_loser')).data; }
+        // Only together with the pick itself (whose own rule decides who may save it, and until when), and only that week's team.
+        function valid() {
+          return isMember()
+            && u().keys().hasOnly(['uid', 'season', 'wid', 'teams', 'updatedAt'])
+            && u().season is int && id == string(u().season) + '_' + u().uid
+            && u().wid.matches('^' + string(u().season) + '-[0-9][0-9]$')
+            && u().updatedAt == request.time
+            && pick().updatedAt == request.time && pick().picks.loser == u().teams[u().wid]
+            && u().teams.values().toSet().size() == u().teams.size();
+        }
+        // Not managers: a pick stays hidden until it locks. (The id says whose it is, so asking before there is one works too.)
+        allow get: if isMember() && id.matches('^[0-9]{4}_' + request.auth.uid + '$');
+        allow create: if valid() && u().teams.keys().hasOnly([u().wid]);
+        allow update: if valid() && u().teams.diff(resource.data.teams).affectedKeys().hasOnly([u().wid]);
+        allow delete: if false;
       }
 
       // ---------- log of manager changes ----------
@@ -380,15 +415,22 @@ service cloud.firestore {
 
       match /results/{rid} {
         function r() { return request.resource.data; }
-        function week() { return get(/databases/$(database)/documents/leagues/$(lid)/weeks/$(rid)).data; }
+        function lockedWeek(wid) {
+          let w = get(/databases/$(database)/documents/leagues/$(lid)/weeks/$(wid)).data;
+          return w.groups[w.tiebreakGroup].lockAt <= request.time;
+        }
+        // The loser pool can end on a Thursday, so only that week's pick has to have locked.
+        function loserLocked(week) {
+          return get(/databases/$(database)/documents/leagues/$(lid)/weeks/$(string(r().season) + (week < 10 ? '-0' : '-') + string(week))).data.groups.loser.lockAt <= request.time;
+        }
         allow read: if isMember();
         allow create, update: if isManager()
           && r().keys().hasOnly(['season', 'week', 'players', 'winners', 'total', 'prize', 'shares', 'by', 'at', 'log'])
           && stamped(r())
           && r().season is int && r().players is map && r().winners is list && r().shares is map && cents(r().prize)
           && (rid == string(r().season) + '-season'
-              || (rid.matches('^' + string(r().season) + '-[0-9][0-9]$')
-                  && week().groups[week().tiebreakGroup].lockAt <= request.time))
+              || (rid == string(r().season) + '-loser' && r().total is int && loserLocked(r().total))
+              || (rid.matches('^' + string(r().season) + '-[0-9][0-9]$') && lockedWeek(rid)))
           && logLine(r().log).at == request.time
           && logLine(r().log).action == 'result'
           && logLine(r().log).season == r().season

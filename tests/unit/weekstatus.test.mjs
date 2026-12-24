@@ -15,6 +15,14 @@ test('no picks before any lock', () => {
   const r = weekStatus(week, [u('a')], {}, 50)[0];
   assert.deepEqual([r.state, r.left, r.needTb, r.missed], ['none', 3, true, 0]);
 });
+test('loser pool: only people still in are asked, and only until it locks', () => {
+  const w = { ...week, groups: { ...week.groups, loser: { lockAtMs: 100 } } }, all = s(['g1', 'g2', 'g3'], true), who = new Set(['a']);
+  const at = (now, st = all, who2 = who) => weekStatus(w, [u('a'), u('b')], { a: st, b: all }, now, who2).map(r => [r.uid, r.state, r.needLoser]);
+  assert.deepEqual(at(50), [['a', 'partial', true], ['b', 'done', false]]);
+  assert.deepEqual(at(100).map(r => r[1]), ['done', 'done']);
+  assert.deepEqual(at(50, s(['g1', 'g2', 'g3', 'loser'], true)).map(r => r[1]), ['done', 'done']);
+  assert.deepEqual(at(50, all, null).map(r => r[1]), ['done', 'done']);
+});
 test('everything in', () => assert.equal(one(s(['g1', 'g2', 'g3'], true), 50).state, 'done'));
 test('only the tiebreaker missing still counts as not done', () => {
   const r = one(s(['g1', 'g2', 'g3']), 50);

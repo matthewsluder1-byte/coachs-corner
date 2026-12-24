@@ -26,7 +26,7 @@ export function keep(me, parts) {
 export const plainMe = me => ({ uid: me.uid, name: me.name, role: me.role, league: { id: me.league.id, name: me.league.name }, leagues: me.leagues || {} });
 export const plainWeek = w => w && {
   season: w.season, week: w.week, games: w.games, tiebreakGameId: w.tiebreakGameId, tiebreakGroup: w.tiebreakGroup,
-  groups: Object.fromEntries(Object.entries(w.groups).map(([k, g]) => [k, { lockAtMs: g.lockAtMs, games: g.games, label: g.label }])),
+  groups: Object.fromEntries(Object.entries(w.groups).map(([k, g]) => [k, { lockAtMs: g.lockAtMs, games: g.games, label: g.label, ...(g.teams ? { teams: g.teams } : {}) }])),
 };
 export const plainMine = mine => Object.fromEntries(Object.entries(mine).map(([k, e]) => [k, {
   picks: e.picks, tiebreak: e.tiebreak,
@@ -36,6 +36,6 @@ export const plainMine = mine => Object.fromEntries(Object.entries(mine).map(([k
 /** Forgets everything kept from any league: on sign-out, on switching accounts, and when someone is removed. */
 export function wipe() {
   try {
-    for (const k of Object.keys(localStorage)) if (k === LAST || /^cc\.(snap|reveal\d*|results\d*)\./.test(k)) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k === LAST || /^cc\.(snap|reveal\d*|results\d*|loser\d*)\./.test(k)) localStorage.removeItem(k);
   } catch { /* private mode */ }
 }

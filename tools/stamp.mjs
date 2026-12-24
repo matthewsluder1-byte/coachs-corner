@@ -13,7 +13,7 @@ const read = f => readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n'
 const sha = t => `sha384-${createHash('sha384').update(t).digest('base64')}`;
 
 // Needed for the first screen, then to connect: fetched right away. The rest wait until the page is idle.
-const FIRST = ['app', 'state', 'espn', 'scoring', 'look', 'ui', 'keep', 'moment', 'pickview', 'pickui', 'copypicks'];
+const FIRST = ['app', 'state', 'espn', 'scoring', 'look', 'ui', 'keep', 'moment', 'pickview', 'loserview', 'loser', 'money', 'pickui', 'copypicks'];
 const NEXT = ['auth', 'fb', 'firebase-config', 'league', 'picks'];
 const FIREBASE = ['app', 'auth', 'firestore'].map(n => `https://www.gstatic.com/firebasejs/12.6.0/firebase-${n}.js`);
 

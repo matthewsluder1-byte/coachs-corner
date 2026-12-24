@@ -10,12 +10,14 @@
 //   tbNote,                     a problem with the tiebreaker box
 //   reveal: { gid: entries }, names: { uid: name }, meId,
 //   copy: { leagues: [[id, name]], busy } | null,
+//   loser,                      the loser pool (see loserview.js) | null (this week doesn't have it)
 //   notOpen: { manager, plan, opening, problem }
 // }
 import { esc } from './ui.js';
 import { logo, logoOnColor, teamStyle } from './look.js';
 import { gameResult } from './scoring.js';
 import { todo } from './moment.js';
+import { loserCard, needsPick } from './loserview.js';
 
 export const TICK = '<svg class="tick" viewBox="0 0 15 12" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1.5 6.2l4 4L13.5 1.6"/></svg>';
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -94,7 +96,7 @@ export function pickHtml(m) {
     if (days.at(-1)?.d !== d) days.push({ d, games: [] });
     days.at(-1).games.push(g);
   }
-  return `${mgrNoticeHtml(m)}${copyHtml(m)}${days.map(({ d, games: list }) => dayHtml(m, d, list)).join('')}<div class="pad"></div>`;
+  return `${mgrNoticeHtml(m)}${copyHtml(m)}${m.loser ? loserCard(m.loser) : ''}${days.map(({ d, games: list }) => dayHtml(m, d, list)).join('')}<div class="pad"></div>`;
 }
 
 function dayHtml(m, d, list) {
@@ -116,13 +118,14 @@ function dayHtml(m, d, list) {
   }).join('')}${list.some(g => g.id === m.week.tiebreakGameId) ? tiebreakHtml(m, 'list') : ''}</section>`;
 }
 
+const nameIn = (week, abbr) => { const g = week.games.find(x => x.away === abbr || x.home === abbr); return g ? nameOf(g, g.away === abbr ? 'away' : 'home') : abbr; };
 /** The notice a player gets when a manager set picks for them. */
 function mgrNoticeHtml(m) {
   const marked = Object.keys(m.week.groups).filter(k => m.entry(k).mgr);
   if (!marked.length) return '';
   const what = marked.flatMap(k => {
     const g = m.entry(k).mgr;
-    return [...sorted(m.week).filter(x => g.picks?.[x.id]).map(x => (g.picks[x.id] === x.away ? nameOf(x, 'away') : nameOf(x, 'home'))), ...(g.tiebreak != null ? [`tiebreaker ${g.tiebreak}`] : [])];
+    return [...sorted(m.week).filter(x => g.picks?.[x.id]).map(x => (g.picks[x.id] === x.away ? nameOf(x, 'away') : nameOf(x, 'home'))), ...(g.tiebreak != null ? [`tiebreaker ${g.tiebreak}`] : []), ...(g.picks?.loser ? [`the ${nameIn(m.week, g.picks.loser)} in the loser pool`] : [])];
   });
   const at = Math.max(...marked.map(k => m.entry(k).mgr.atMs ?? m.entry(k).mgr.at?.toMillis?.() ?? 0));
   const open = marked.some(k => !isLocked(m, k));
@@ -152,11 +155,12 @@ const pairName = g => `${nameOf(g, 'away')} at ${nameOf(g, 'home')}`;
 
 export function barHtml(m, { allIn = false } = {}) {
   if (!m.week) return '';
-  const t = todo(m.week, m.entry, m.now), soon = t.next != null && t.next - m.now <= LAST_HOUR ? lockText(t.next, m.now) : '';
+  const t = todo(m.week, m.entry, m.now), lp = needsPick(m.loser), next = lp ? Math.min(t.next ?? Infinity, m.loser.lockAtMs) : t.next, soon = next != null && next - m.now <= LAST_HOUR ? lockText(next, m.now) : '';
   if (t.missing.length) {
     const n = t.missing.length;
-    return `<div class="fbar" id="pickbar"><b class="heavy num">${soon && n > 2 ? `${n} left` : `${n} to pick`}</b>${soon ? `<span class="soon num">${soon}</span>` : ''}<div class="pairs">${t.missing.map(g => `<button type="button" class="pair" data-go="${esc(g.id)}" aria-label="${esc(pairName(g))}">${pairLogos(g)}</button>`).join('')}</div></div>`;
+    return `<div class="fbar" id="pickbar"><b class="heavy num">${soon && n > 2 ? `${n} left` : `${n} to pick`}</b>${soon ? `<span class="soon num">${soon}</span>` : ''}<div class="pairs">${lp ? '<button type="button" class="pair words" data-go="loser">Loser pool</button>' : ''}${t.missing.map(g => `<button type="button" class="pair" data-go="${esc(g.id)}" aria-label="${esc(pairName(g))}">${pairLogos(g)}</button>`).join('')}</div></div>`;
   }
+  if (lp) return `<div class="fbar" id="pickbar"><b class="heavy">Loser pick left</b>${soon ? `<span class="soon num">${soon}</span>` : ''}<button type="button" class="act" data-go="loser">Choose</button></div>`;
   if (t.tb) return `<div class="fbar" id="pickbar"><b class="heavy">Tiebreaker left</b>${soon ? `<span class="soon num">${soon}</span>` : ''}<button type="button" class="act" data-go="tb">Enter it</button></div>`;
   return allIn ? `<div class="fbar" id="pickbar"><b class="heavy">All in</b><span>Your picks and tiebreaker are saved.</span></div>` : '';
 }
@@ -164,12 +168,13 @@ export function barHtml(m, { allIn = false } = {}) {
 export function panelHtml(m) {
   if (!m.week) return '';
   const t = todo(m.week, m.entry, m.now), games = sorted(m.week), locked = games.every(g => isLocked(m, g.group));
-  const unsaved = Object.values(m.save || {}), n = t.missing.length;
+  const unsaved = Object.values(m.save || {}), n = t.missing.length, lp = needsPick(m.loser), next = lp ? Math.min(t.next ?? Infinity, m.loser.lockAtMs) : t.next;
   const done = games.filter(g => gameResult(m.events.get(g.id))), right = done.filter(g => gameResult(m.events.get(g.id)) === m.entry(g.group).picks[g.id]).length;
-  const head = locked ? (done.length ? `${right} right this week` : 'All locked') : n ? `${n} to pick` : t.tb ? 'Tiebreaker left' : unsaved.includes('failed') ? 'Not saved' : unsaved.includes('waiting') ? 'Not saved yet' : 'All in';
+  const head = locked ? (done.length ? `${right} right this week` : 'All locked') : n ? `${n} to pick` : lp ? 'Loser pick left' : t.tb ? 'Tiebreaker left' : unsaved.includes('failed') ? 'Not saved' : unsaved.includes('waiting') ? 'Not saved yet' : 'All in';
   const under = locked ? (done.length === games.length ? 'Every game is final.' : `${plural(games.length - done.length, 'game')} still to finish.`)
-    : t.next != null ? lockText(t.next, m.now) : unsaved.includes('failed') ? "Your last change didn't save." : unsaved.includes('waiting') ? "Keep this page open; it saves when you're back online." : unsaved.length ? 'Saving…' : 'Your picks and tiebreaker are saved.';
+    : next != null ? lockText(next, m.now) : unsaved.includes('failed') ? "Your last change didn't save." : unsaved.includes('waiting') ? "Keep this page open; it saves when you're back online." : unsaved.length ? 'Saving…' : 'Your picks and tiebreaker are saved.';
   return `<div class="need"><p class="need-big num">${head}</p><p>${under}</p></div>
+    ${lp ? '<button type="button" class="todo" id="todo-loser" data-go="loser"><span>Loser pool pick</span></button>' : ''}
     ${t.missing.map(g => `<button type="button" class="todo" id="todo-${esc(g.id)}" data-go="${esc(g.id)}">${pairLogos(g)}<span>${esc(pairName(g))}</span></button>`).join('')}
     ${tiebreakHtml(m, 'panel')}`;
 }
@@ -196,6 +201,7 @@ export function gameSheetHtml(m, id, extra = '') {
 }
 
 // ---------- a week that isn't open ----------
+const lockLine = (m, at) => (at <= m.now ? 'Already locked' : `Locks ${dayName(at)} at ${clockTime(at)}`);
 export function notOpenHtml(m) {
   const { manager, plan, opening, problem } = m.notOpen || {};
   if (!manager) return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2><p>Your manager opens each week a few days before the first game.</p></section>`;
@@ -204,7 +210,8 @@ export function notOpenHtml(m) {
   const groups = Object.values(plan.groups).sort((a, b) => a.lockAtMs - b.lockAtMs), tb = plan.games.find(g => g.id === plan.tiebreakGameId);
   return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2>
     <p>Open it and everyone can pick these ${plan.games.length} games. Only managers see this.</p>
-    <ul class="msg-list">${groups.map(g => `<li><b>${esc(g.label)}</b><span>${g.lockAtMs <= m.now ? 'Already locked' : `Locks ${dayName(g.lockAtMs)} at ${clockTime(g.lockAtMs)}`}</span></li>`).join('')}
+    <ul class="msg-list">${groups.map(g => `<li><b>${esc(g.label)}</b><span>${lockLine(m, g.lockAtMs)}</span></li>`).join('')}
+      ${groups.length ? `<li><b>Loser pool</b><span>${lockLine(m, groups[0].lockAtMs)}</span></li>` : ''}
       ${tb ? `<li><b>Tiebreaker</b><span>${esc(pairName(tb))}</span></li>` : ''}</ul>
     ${groups.some(g => g.lockAtMs <= m.now) ? "<p>Nobody will be able to pick the games that have already locked.</p>" : ''}
     <button type="button" class="btn dark wide" data-open-week ${opening ? 'disabled' : ''}>${opening ? 'Opening…' : `Open week ${m.weekNo}`}</button>

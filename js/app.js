@@ -110,7 +110,7 @@ function decide() {
   if (decided || touched) return;
   const p = pickState();
   if (!p.some || S.week == null) return;
-  const tab = openingTab({ week: p.week, entryOf: p.entryOf, events: S.board?.events });
+  const tab = openingTab({ week: p.week, entryOf: p.entryOf, loser: p.loser, events: S.board?.events });
   if (tab !== 'pick' && !S.board && !S.feedError) return;   // wait for the scores to tell Live from League
   decided = true;
   if (tab !== S.tab) { S.tab = tab; mark(); $('#view').replaceChildren(); afterTab(); }
@@ -162,7 +162,7 @@ async function afterTab() {
 /** Points Pick at the week (it loads my picks, whichever tab is showing: they decide which tab to open, and Live needs them too). */
 function prime() {
   // Until we know which tab to open, only the outline shows, so the page doesn't jump from one to another.
-  showPick({ season: S.season, week: S.week, board: S.board, me: S.me, onLoad: gotPicks, active: () => S.tab === 'pick' && (decided || touched || !S.connected || !!S.replay) });
+  showPick({ season: S.season, week: S.week, board: S.board, me: S.me, onLoad: gotPicks, noLoser: !!S.replay, onLoser: () => { decide(); if (['live', 'grid'].includes(S.tab)) render(); }, active: () => S.tab === 'pick' && (decided || touched || !S.connected || !!S.replay) });
 }
 
 function render() {

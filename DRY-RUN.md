@@ -27,6 +27,7 @@ apps, and don't help them. Testing doesn't mix with 2027: picks, results and mon
 - [ ] In the morning, Manage: does the list of who's still picking look right? Try Copy emails.
 - [ ] After 7:15 PM: can everyone see each other's Thursday pick, and only that one?
 - [ ] After 7:15 PM: try to change your Thursday pick. It shouldn't let you.
+- [ ] Loser pool (only if it was live before week 17 was opened): did everyone pick a team to lose before 7:15 PM without being told? After it, does "See everyone" show the picks?
 
 **Before Sunday, January 3 at noon**
 - [ ] Have one person leave a game empty on purpose. Set it for them in Manage. Do they notice, and does it say "set by manager"?

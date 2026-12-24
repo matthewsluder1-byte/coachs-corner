@@ -7,13 +7,16 @@
 // The page can be drawn from what was kept on this device before the server has answered. Picks tapped in that time
 // are held (st.early) and go through the normal save once the real ones have loaded, never on top of old ones.
 import { planCopy } from './copypicks.js';
-import { morph, setBar, toast, dropToast, ask, showSheet, sheetHtml, skeleton, reduced } from './ui.js';
+import { morph, setBar, toast, dropToast, ask, showSheet, openSheet, sheetHtml, skeleton, reduced } from './ui.js';
 import { pickHtml, panelHtml, barHtml, gameSheetHtml, LAST_HOUR } from './pickview.js';
 import { todo } from './moment.js';
+import { loserChoose, needsPick, usedBefore } from './loserview.js';
 
+const LOSER = 'loser';   // the loser pool's group (see loser.js)
 const blank = () => ({ picks: {}, tiebreak: null, mgr: null });
 const wids = (season, week) => `${season}-${String(week).padStart(2, '0')}`;
 let st = fresh(null);
+let lp = null, lpErr = '';               // the loser pool's module (loserui.js), once it's here, and why its numbers didn't load
 let ctx = null, api = null, fb = null;   // api and fb arrive with connect(), once the person is known to the server
 
 function fresh(wid) {
@@ -45,7 +48,44 @@ export function showPick(c) {
   }
   ctx = c;
   if (api && !st.loading && (!st.loaded || st.stale)) st.loadRun = load();
+  freshLoser();
   draw();
+}
+
+/** Who's still in the loser pool: worked out again when the scores change. */
+function freshLoser() {
+  lp?.syncLoser().then(yes => { lpErr = ''; if (yes) { draw(); ctx.onLoser?.(); } }, e => { console.warn('loser pool', e); lpErr = "The loser pool didn't load. It tries again by itself."; draw(); });
+}
+/** The loser pool as the page shows it for this week, or null if this week doesn't have it. */
+function loserModel() {
+  const g = st.week?.groups[LOSER], d = lp?.loserNow(), e = g && cur(LOSER);
+  if (!g || !ctx || ctx.noLoser) return null;
+  return {
+    now: Date.now(), weekNo: ctx.week, games: st.week.games, events: new Map((ctx.board?.events || []).map(x => [String(x.id), x])), lockAtMs: g.lockAtMs,
+    pick: e.picks[LOSER] || '', save: saveState()[LOSER] || '', mgr: !!e.picks[LOSER] && e.mgr?.picks?.[LOSER] === e.picks[LOSER],
+    standing: d?.standing || null, used: d?.used || {}, names: d?.names || {}, me: ctx.me.uid, err: lpErr,
+  };
+}
+/** I still have to make my loser pool pick for the week being shown. */
+export const loserLeft = () => st.loaded && needsPick(loserModel());
+function chooseLoser(team) {
+  if (st.stale || isLocked(LOSER)) { draw(); return; }
+  const c = cur(LOSER);
+  if (c.picks[LOSER] === team) return;
+  st.pending[LOSER] = { picks: { [LOSER]: team }, tiebreak: null, mgr: c.mgr };
+  queueSave(LOSER, 0);
+  draw();
+}
+function openLoser() {
+  const x = loserModel();
+  if (!x?.standing || st.stale) return;
+  const wid = st.wid, d = openSheet({ title: 'Who will lose?', cls: 'lp-dlg', html: loserChoose(x, usedBefore(x.used, wid)) });
+  d.addEventListener('click', e => {
+    const b = e.target.closest('[data-lose]');
+    if (!b) return;
+    if (st.wid === wid) chooseLoser(b.dataset.lose);
+    d.close();
+  });
 }
 
 /** Starts from what was kept on this device for this week, until the server answers. */
@@ -65,11 +105,12 @@ export function askAhead(picksApi, season, week, uid, lid) {
 /** The server is reachable and knows who this is. */
 export function connectPick(picksApi, firebase) {
   api = picksApi; fb = firebase;
+  import('./loserui.js').then(m => { lp = m; freshLoser(); }).catch(() => { window.ccFresh?.(); });
   if (ctx) showPick(ctx);
 }
 
 /** What's known about this week right now, for choosing which tab to open: { ready, week, entryOf }. */
-export const pickState = () => ({ ready: st.loaded && !st.stale, some: st.loaded, week: st.week, entryOf: g => cur(g) });
+export const pickState = () => ({ ready: st.loaded && !st.stale, some: st.loaded, week: st.week, entryOf: g => cur(g), loser: loserLeft() });
 
 /** What Pick has read for a week, so Live and League don't read it again: { week, mine } or null. */
 export async function pickData(season, week) {
@@ -208,6 +249,7 @@ async function flush(g) {
     saves++;
     if (st.wid !== wid) return;
     st.mine[g] = p;
+    if (g === LOSER) lp?.usedTeam(wid, p.picks[LOSER]);
     const waited = st.status[g] === 'waiting';
     if (st.pending[g] === p) delete st.pending[g];
     st.status[g] = st.pending[g] ? 'unsaved' : 'saved';
@@ -293,7 +335,7 @@ function model() {
   const others = Object.entries(ctx.me.leagues || {}).filter(([id]) => id !== ctx.me.league.id), manager = ctx.me.role === 'manager' || ctx.me.role === 'admin';
   return {
     weekNo: ctx.week, now: Date.now(), warm, week: st.week, entry: cur, events: new Map((ctx.board?.events || []).map(e => [String(e.id), e])),
-    save: saveState(), tbNote: st.tbNote, reveal: st.reveal, names: st.roster, meId: ctx.me.uid,
+    save: saveState(), tbNote: st.tbNote, loser: loserModel(), reveal: st.reveal, names: st.roster, meId: ctx.me.uid,
     copy: st.stale ? null : { leagues: others, busy: st.copying },
     notOpen: st.week ? null : { manager, opening: st.opening, problem: st.openErr, plan: manager && api && ctx.board?.events?.length ? { ...api.planWeek(ctx.board.events), noTime: api.timesMissing(ctx.board.events) } : null },
   };
@@ -319,7 +361,7 @@ function draw() {
 
 function drawBar(m) {
   if (st.week) {
-    const t = todo(st.week, cur), left = t.missing.length + (t.tb ? 1 : 0), safe = !hasUnsaved() && !Object.values(st.status).some(s => ['error', 'mgr-changed', 'locked-late'].includes(s));
+    const t = todo(st.week, cur), left = t.missing.length + (t.tb ? 1 : 0) + (needsPick(m.loser) ? 1 : 0), safe = !hasUnsaved() && !Object.values(st.status).some(s => ['error', 'mgr-changed', 'locked-late'].includes(s));
     // Say "All in" once, when the last one has just been saved; then the bar goes.
     if (left) st.short = true;
     else if (st.short && safe) { st.short = false; st.allInUntil = Date.now() + 5000; setTimeout(draw, 5100); }
@@ -369,7 +411,7 @@ async function openWeek() {
 /** Takes someone to a game that still needs a pick, or to the tiebreaker. */
 function go(id) {
   const wide = matchMedia('(min-width: 1000px)').matches;
-  const el = document.getElementById(id === 'tb' ? (wide ? 'tb-panel' : 'tb-list') : `game-${id}`);
+  const el = document.getElementById(id === 'loser' ? 'loser' : id === 'tb' ? (wide ? 'tb-panel' : 'tb-list') : `game-${id}`);
   if (!el) return;
   el.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
   (id === 'tb' ? el : el.querySelector('button'))?.focus({ preventScroll: true });
@@ -384,6 +426,7 @@ document.addEventListener('click', e => {
   if (d.t && d.g && b.classList.contains('side')) tapped(d.g, d.t);
   else if (d.sheet) openGame(d.sheet);
   else if (d.go) go(d.go);
+  else if ('loserPick' in d) openLoser();
   else if ('copy' in d) copyFrom(document.getElementById('copyFrom')?.value || d.copy);
   else if ('openWeek' in d) openWeek();
 });

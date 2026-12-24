@@ -15,13 +15,14 @@ import { friendly } from './fb.js';
 import { loadWeek as loadLeagueWeek, loadMyEntries, loadRoster, revealSafe, keptReveal } from './picks.js';
 import { poolWeek } from './poolweek.js';
 import { loadResults } from './moneydata.js';
-import { saves, pickData } from './pickui.js';
+import { saves, pickData, loserLeft } from './pickui.js';
 import { todo } from './moment.js';
 import { gameSheetHtml, clockTime, dayName, plural } from './pickview.js';
 import { weekPlace, status, shortNames, effect, eliminatedBy } from './standing.js';
 import { liveHtml, meansHtml, wonHtml } from './liveview.js';
 import { leagueHtml, playerHtml, seasonHtml, seasonLine, rivalRows } from './leagueview.js';
 import { keep } from './keep.js';
+import { syncLoser, leagueLine } from './loserui.js';
 
 const setStatus = msg => S.setStatus(msg), render = () => S.render();
 const fmtTime = iso => new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -164,8 +165,8 @@ function nothing(left) {
   const lock = week ? Math.min(...Object.values(week.groups).map(g => g.lockAtMs).filter(x => x > t)) : Infinity, at = Number.isFinite(lock) ? `${dayName(lock)} at ${clockTime(lock)}` : '';
   if (!picked && left?.missing.length) return { title: `You haven't picked week ${S.week} yet`, text: `${plural(left.missing.length, 'game')} still open. The next lock is ${at}.`, pick: true };
   if (S.weekData.anyLocked) return null;
-  const n = left?.missing.length;
-  return { title: n ? `${n} left to pick` : left?.tb ? 'Only your tiebreaker is left' : 'Your picks are in', text: `The first lock is ${at}. Everyone's picks show here as each game locks.`, pick: !!(n || left?.tb) };
+  const n = left?.missing.length, lose = loserLeft();
+  return { title: n ? `${n} left to pick` : lose && left?.tb ? 'Your loser pool pick and tiebreaker are left' : lose ? 'Your loser pool pick is left' : left?.tb ? 'Only your tiebreaker is left' : 'Your picks are in', text: `The first lock is ${at}. Everyone's picks show here as each game locks.`, pick: !!(n || lose || left?.tb) };
 }
 
 function model() {
@@ -206,7 +207,7 @@ function draw(tab, v) {
     return;
   }
   const m = model();
-  if (tab === 'grid') { update(v, S.board ? leagueHtml(m) : '<section class="msg"><h2>No scores right now</h2><p>ESPN\'s score feed can\'t be reached, so nothing can be added up yet.</p></section>'); morph($('#panel'), ''); }
+  if (tab === 'grid') { m.loser = S.replay ? '' : leagueLine(); update(v, S.board ? leagueHtml(m) : '<section class="msg"><h2>No scores right now</h2><p>ESPN\'s score feed can\'t be reached, so nothing can be added up yet.</p></section>'); morph($('#panel'), ''); }
   else {
     m.chart = chartHtml();
     m.season = S.week === S.currentWeek && !S.replay ? seasonLine(S.seasonData, meId(), call()) : '';
@@ -230,6 +231,7 @@ export async function renderWeek(v) {
     draw(tab, v);
   }
   refreshSheets();
+  if (tab === 'grid') syncLoser().then(yes => { if (yes && S.tab === 'grid' && S.week === w) draw('grid', v); }).catch(e => console.warn('loser pool', e));
   if (tab !== 'live' || !hasOdds()) return;
   // The chart and the season line take a moment, so they're added when they're ready.
   loadHistory();
@@ -359,7 +361,7 @@ document.addEventListener('click', e => {
 /** The season table: saved week results plus the week being played, then the odds. Sets S.seasonData. */
 async function loadSeason(asked = false) {
   if (!S.results || Date.now() - S.resultsAt > (asked ? 3e3 : 10 * 60e3)) {
-    S.results = (await loadResults(S.season)).filter(r => r.week !== 'season');
+    S.results = (await loadResults(S.season)).filter(r => typeof r.week === 'number');
     S.resultsAt = Date.now();
   }
   const W = S.currentWeek, data = await loadPool(W);

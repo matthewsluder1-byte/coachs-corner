@@ -6,6 +6,7 @@ import { db, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timest
 import { ldoc, lcol, lcolIn, openLeague } from './league.js';
 import { lockTime, tiebreakerGameId } from './scoring.js';
 import { timesMissing } from './espn.js';
+import { LOSER } from './loser.js';
 export { timesMissing };
 
 export const weekId = (season, week) => `${season}-${String(week).padStart(2, '0')}`;
@@ -44,6 +45,8 @@ export async function openWeek(season, week, events, me) {
   if (timesMissing(events)) throw new Error('The NFL hasn\'t set every kickoff time yet, so picks can\'t open.');
   const p = planWeek(events);
   const groups = Object.fromEntries(Object.entries(p.groups).map(([k, g]) => [k, { lockAt: Timestamp.fromMillis(g.lockAtMs), games: g.games, label: g.label }]));
+  // The loser pool's pick is one more group, locking with the week's first game (see loser.js).
+  groups[LOSER] = { lockAt: Timestamp.fromMillis(Math.min(...Object.values(p.groups).map(g => g.lockAtMs))), games: [LOSER], teams: p.games.flatMap(g => [g.away, g.home]), label: 'Loser pool' };
   await setDoc(ldoc('weeks', weekId(season, week)), {
     season, week, seasonType: 2, games: p.games, groups,
     tiebreakGameId: p.tiebreakGameId, tiebreakGroup: p.tiebreakGroup,
@@ -69,6 +72,11 @@ export async function loadMyEntries(season, week, uid, lid = openLeague().id) {
   return out;
 }
 
+/** The teams someone has used in the loser pool: { uid, season, wid (the last one changed), teams: { wid: team } }. Only they can read it. */
+export const loserDoc = (season, uid) => ldoc('loser', `${season}_${uid}`);
+/** Every loser pick is saved here too, in the same step: it's how the rules refuse a team that was already used. */
+const useTeam = (b, season, wid, uid, team) => b.set(loserDoc(season, uid), { uid, season, wid, teams: { [wid]: team }, updatedAt: serverTimestamp() }, { merge: true });
+
 /**
  * Saves one group's picks (the whole group at once), plus the status the manager sees (which games, never which teams).
  * Throws 'permission-denied' once the group has locked, or if a manager changed the picks since they were loaded.
@@ -82,6 +90,7 @@ export function saveEntry(season, week, uid, groupId, lockAtMs, { picks, tiebrea
   b.set(ldoc('weeks', wid, 'status', id), {
     uid, group: groupId, games: Object.keys(picks), tiebreak: tiebreak != null, updatedAt: serverTimestamp(),
   });
+  if (groupId === LOSER) useTeam(b, season, wid, uid, picks[LOSER]);
   return b.commit();
 }
 
@@ -124,6 +133,7 @@ export function setPicksFor(season, week, me, uid, groupId, lockAtMs, picks, tie
     uid, group: groupId, games: arrayUnion(...games), updatedAt: now, ...(t != null ? { tiebreak: true } : {}),
   }, { merge: true });
   b.set(log, { action: 'setPicks', by: me.uid, at: now, uid, wid, group: groupId, entry: id, picks, tiebreak: t });
+  if (groupId === LOSER) useTeam(b, season, wid, uid, picks[LOSER]);
   return b.commit();
 }
 

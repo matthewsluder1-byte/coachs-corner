@@ -18,7 +18,7 @@ export const problemHtml = (what, why) => `<section class="msg"><h2>${esc(what)}
 export function weekHtml({ weekNo, me, rows, next, log = [] }) {
   if (!rows) return `<section class="need"><p class="need-big heavy">Week ${weekNo} isn't open yet.</p><p class="place">Open it on the Pick tab and everyone can pick.</p></section>`;
   const todo = rows.filter(r => r.state !== 'done'), late = rows.filter(r => r.state === 'done' && r.missed), done = rows.filter(r => r.state === 'done' && !r.missed);
-  const left = r => (r.state === 'none' ? 'No picks yet' : [r.left ? `${plural(r.left, 'game')} left` : '', r.needTb ? 'no tiebreaker' : ''].filter(Boolean).join(', ').replace(/^n/, 'N'));
+  const left = r => (r.state === 'none' && r.left ? 'No picks yet' : [r.left ? `${plural(r.left, 'game')} left` : '', r.needTb ? 'no tiebreaker' : '', r.needLoser ? 'no loser pick' : ''].filter(Boolean).join(', ').replace(/^n/, 'N'));
   const row = (r, sub) => person(`wk-${r.uid}`, esc(r.name) + you(r.uid, me), sub, next != null && r.uid !== me ? `<button type="button" class="btn slim" data-set="${esc(r.uid)}" aria-label="Set picks for ${esc(r.name)}">Set picks</button>` : '');
   const all = !todo.length && next != null;
   return `

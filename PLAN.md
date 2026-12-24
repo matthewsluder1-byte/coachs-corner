@@ -17,7 +17,8 @@ The tracker keeps running unchanged for the rest of 2026.
 | Roles | In each league: **Player**, **Co-manager** (helps run it), **Manager** (also changes roles; can be more than one). The site admin approves leagues but can't see inside one they haven't joined. |
 | In two leagues | Separate picks in each, with a button to copy your picks from another league (open games only). |
 | What a manager sets | The league's name and its money. Every league uses the same pick'em rules. |
-| Rules | Same as now: straight up, a missed pick or an NFL tie is wrong. Weekly tiebreaker = closest to the Monday night total (2nd Monday game if two), still tied = split. Season = most correct, tiebreaker = lowest average Monday-total miss. No loser pool. |
+| Rules | Same as now: straight up, a missed pick or an NFL tie is wrong. Weekly tiebreaker = closest to the Monday night total (2nd Monday game if two), still tied = split. Season = most correct, tiebreaker = lowest average Monday-total miss. |
+| Loser pool | Everyone is in. Pick one team a week to lose, each team once. A win, a tie or no pick and you're out. Locks at the week's first game. If everyone left goes out in the same week they're all back in (with anyone who joined late and hasn't had a pick), and used teams stay used. Ends when one is left; more than one after week 18 split the held money. A game that isn't played keeps you in. |
 | Locks | Thu/Fri/Sat games lock at kickoff; Sunday and Monday games lock at noon Central Sunday (or at kickoff if earlier). |
 | Manager fixes a pick | Allowed, rarely used, and **always visible**: the pick shows a "set by manager" mark to everyone, the player sees a notice, and every change is logged. |
 | Manager before the lock | Sees **only who has picked** (and which games are missing), not which teams. |
@@ -95,7 +96,8 @@ leagues/{lid}              name, season, ownerUid
    payouts from the results (weekly prize split on ties). Every change is logged; players see the current fee and prizes.
    **Added:** a season fee counts as 18 weekly credits. The weekly prize, the season prizes, and money held for the
    playoffs and the loser pool can each be a set amount, an amount for each player in the league, or a percent.
-   Everyone active in the league counts. The playoff and loser pool contests themselves are still to be designed.
+   Everyone active in the league counts. The loser pool runs in the app
+   (js/loser*.js, tests/unit/loser*.test.mjs); the playoff contest's back end is on the `playoffs` branch, without screens.
 5. **Bring over the tracker pages.** Live (with the old Sweat tab folded in), Grid (was Picks), Season, the win-%
    chart and player cards, all from the league's own picks. The paste import and analyst-picks code is gone.
    Tabs since the design pass: Pick, Live, League (was Grid) and Season. Money and Manage open from the account button.

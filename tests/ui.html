@@ -22,6 +22,7 @@
   <script type="module">
     // Shows every piece of the Pick tab in every state, with made-up picks and names. No sign-in, nothing saved.
     import { pickHtml, panelHtml, barHtml, gameSheetHtml, rowHtml, tiebreakHtml } from '../js/pickview.js';
+    import { cases as loser } from './losercases.js';
     import { toastHtml, skeleton, openSheet, ask, esc, sheetHtml } from '../js/ui.js';
 
     const NOW = Date.parse('2027-09-12T15:20:00Z'), H = 3600e3, iso = t => new Date(t).toISOString();
@@ -63,6 +64,7 @@
       ['Week not open: player', pickHtml({ week: null, weekNo: 1, now: NOW, notOpen: { manager: false } })],
       ['Week not open: manager', pickHtml({ week: null, weekNo: 1, now: NOW, notOpen: { manager: true, plan: { games: model(four).week.games, tiebreakGameId: '4', groups: { a: { label: 'Sunday games', lockAtMs: NOW + 5 * H }, b: { label: 'Thursday game', lockAtMs: NOW - 60 * H } } } } })],
       ['Week not open: no kickoff times yet', pickHtml({ week: null, weekNo: 18, now: NOW, notOpen: { manager: true, plan: { games: model(four).week.games, noTime: 4, groups: {} } } })],
+      ...loser,
       ['Nothing to show yet', skeleton(2)],
     ];
     function sheet(title, html) { return `<div class="sheetbox">${sheetHtml(title, html)}</div>`; }

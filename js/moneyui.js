@@ -8,6 +8,8 @@ import { loadWeek, loadRoster, revealSafe, weekId } from './picks.js';
 import { fetchScoreboard } from './espn.js';
 import { weekResult } from './results.js';
 import { copy } from './members.js';
+import { syncLoser, loserNow } from './loserui.js';
+import { loserResult } from './loser.js';
 import { loadMoney, loadMoneyLog, savePlan, addEntry, saveResult } from './moneydata.js';
 import { WEEKS, fmtMoney, parseMoney, planTotals, weeklyPrize, heldMoney, weekCredit, seasonPrizes, seasonTable, seasonShares, balance } from './money.js';
 
@@ -15,7 +17,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const day = t => (t?.toDate ? t.toDate().toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
 const TYPE = { payment: 'Paid in', payout: 'Prize paid out', adjust: 'Fee adjusted' };
 const PLACE = ['1st', '2nd', '3rd'];
-const sumShares = results => results.filter(r => r.week !== 'season').reduce((a, r) => a + Object.values(r.shares).reduce((x, y) => x + y, 0), 0);
+const sumShares = results => results.filter(r => typeof r.week === 'number').reduce((a, r) => a + Object.values(r.shares).reduce((x, y) => x + y, 0), 0);
 
 /** "$10 a player", "70%" or "$400". */
 const how = (type, x) => (type === 'percent' ? `${x}%` : type === 'player' ? `${fmtMoney(x)} a player` : fmtMoney(x));
@@ -58,7 +60,7 @@ export async function renderMoney(v, c) {
       ${flash ? `<p class="okmsg" role="status">${esc(flash)}</p>` : ''}
       ${s ? myHtml() + planHtml() : `<p class="empty">${manager ? `Set the ${season} entry fee and prizes below to get started.` : `The manager hasn't set up ${season} money yet.`}</p>`}
       ${s ? winnersHtml() : ''}
-      ${manager ? `<h2 class="mo-mgr">For managers</h2>${settingsHtml()}${s ? `${season === c.season ? `<section class="mo-card" id="moWeek"></section>` : ''}${seasonHtml()}${peopleHtml()}` : ''}
+      ${manager ? `<h2 class="mo-mgr">For managers</h2>${settingsHtml()}${s ? `${season === c.season ? `<section class="mo-card" id="moWeek"></section><section class="mo-card" id="moLoser"></section>` : ''}${seasonHtml()}${peopleHtml()}` : ''}
         <details class="mo-card" id="moLog"><summary>Log of money changes</summary><div class="muted small">Loading…</div></details>` : ''}`;
     box.querySelector('#moSeason').onchange = e => { chosen = +e.target.value === c.season ? null : +e.target.value; renderMoney(v, c); };
     box.querySelector('#moRefresh').onclick = e => { e.target.disabled = true; weekPanel = null; reload(); };
@@ -97,10 +99,12 @@ export async function renderMoney(v, c) {
       </dl></section>`;
   }
   function winnersHtml() {
-    const end = seasonDoc(), weeks = d.results.filter(r => r.week !== 'season').reverse();
-    if (!weeks.length && !end) return '';
+    const end = seasonDoc(), weeks = d.results.filter(r => typeof r.week === 'number').reverse();
+    const lose = d.results.find(r => r.week === 'loser');
+    if (!weeks.length && !end && !lose) return '';
     const who = r => Object.entries(r.shares).sort((a, b) => b[1] - a[1]).map(([u, x]) => `${esc(nameOf(u))} <b>${fmtMoney(x)}</b>`).join(', ');
     return `<section class="mo-card"><h3>Winners</h3>
+      ${lose ? `<p><b>Loser pool:</b> ${who(lose) || lose.winners.map(u => esc(nameOf(u))).join(', ')}</p>` : ''}
       ${end ? `<p><b>Season:</b> ${who(end) || 'no prizes'}</p>` : ''}
       ${weeks.map(r => `<p class="mo-line"><span class="muted">Week ${r.week}</span> <span>${who(r) || r.winners.map(u => esc(nameOf(u))).join(', ') || 'No winner'}</span></p>`).join('')}</section>`;
   }
@@ -147,7 +151,7 @@ export async function renderMoney(v, c) {
   }
 
   function seasonHtml() {
-    const end = seasonDoc(), weeks = d.results.filter(r => r.week !== 'season');
+    const end = seasonDoc(), weeks = d.results.filter(r => typeof r.week === 'number');
     if (!weeks.some(r => r.week === WEEKS)) return '';
     const p = seasonPlan(), missing = Array.from({ length: WEEKS }, (_, i) => i + 1).filter(w => !weeks.some(r => r.week === w));
     return `<section class="mo-card"><h3>Season prizes</h3>
@@ -209,6 +213,8 @@ export async function renderMoney(v, c) {
 
     const wk = box.querySelector('#moWeek');
     if (wk) drawWeek(wk);
+    const lo = box.querySelector('#moLoser');
+    if (lo) drawLoser(lo);
 
     const sv = box.querySelector('#moSeasonSave');
     if (sv) sv.onclick = () => {
@@ -233,7 +239,7 @@ export async function renderMoney(v, c) {
       try {
         const lines = [
           ...(await loadMoneyLog(season)).map(m => ({ at: m.at, by: m.by, text: m.action === 'settings' ? `set the fee to ${fmtMoney(m.settings.fee)} ${m.settings.feeType === 'week' ? 'a week' : 'for the season'}, weekly prize ${how(m.settings.weeklyType, m.settings.weekly)}, season prizes ${[m.settings.first, m.settings.second, m.settings.third].map(x => how(m.settings.prizeType, x)).join(' / ')}${m.settings.playoffs ? `, held for the playoffs ${how(m.settings.playoffsType, m.settings.playoffs)}` : ''}${m.settings.loser ? `, held for the loser pool ${how(m.settings.loserType, m.settings.loser)}` : ''}`
-            : `saved ${m.rid.endsWith('season') ? 'the season prizes' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
+            : `saved ${m.rid.endsWith('season') ? 'the season prizes' : m.rid.endsWith('loser') ? 'the loser pool winner' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
           ...d.ledger.map(e => ({ at: e.at, by: e.by, text: `${e.undoes ? 'undid: ' : 'recorded: '}${TYPE[e.type].toLowerCase()} ${fmtMoney(Math.abs(e.amount))}${e.type === 'adjust' ? (e.amount < 0 ? ' less' : ' more') : ''} for ${nameOf(e.uid)}${e.note ? ` (${e.note})` : ''}` })),
         ].sort((a, b) => b.at.toMillis() - a.at.toMillis());
         out.innerHTML = lines.map(l => `<p class="small"><span class="muted">${esc(day(l.at))}</span> · <b>${esc(nameOf(l.by))}</b> ${esc(l.text)}</p>`).join('') || 'Nothing yet.';
@@ -244,7 +250,7 @@ export async function renderMoney(v, c) {
   /** The chosen week's result: worked out from the picks and final scores, then saved by the manager. */
   async function drawWeek(el) {
     const saved = d.results.find(r => r.week === c.week);
-    const doneWeeks = d.results.map(r => r.week).filter(w => w !== 'season');
+    const doneWeeks = d.results.map(r => r.week).filter(w => typeof w === 'number');
     const head = `<h3>Week ${c.week} result</h3>`;
     const foot = `<p class="muted small">Choose another week at the top of the page. Saved so far: ${doneWeeks.length ? `week ${doneWeeks.join(', ')}` : 'none'}.</p>`;
     const put = html => { if (el.isConnected) el.innerHTML = head + html + foot; };
@@ -272,6 +278,24 @@ export async function renderMoney(v, c) {
         <button type="button" class="primary" id="moWeekSave">${saved ? 'Save it again' : `Save week ${c.week} result`}</button><p class="errmsg" hidden></p>`}`);
     const b = el.querySelector('#moWeekSave');
     if (b) b.onclick = () => run(b, b.nextElementSibling, () => saveResult(season, me.uid, weekId(season, c.week), { week: c.week, ...pick(r) }), `Week ${c.week} result saved.`);
+  }
+  /** The loser pool: how many are left, then the winner, saved by the manager. */
+  async function drawLoser(el) {
+    const put = html => { if (el.isConnected) el.innerHTML = `<h3>Loser pool</h3>${html}`; };
+    const saved = d.results.find(r => r.week === 'loser'), names1 = l => l.map(u => esc(nameOf(u))).join(' and ');
+    put('<p class="muted">Checking who\'s left…</p>');
+    try { await syncLoser(); } catch (e) { if (!loserNow()) return put(`<p class="errmsg">${esc(friendly(e))}</p>`); }
+    const s = loserNow()?.standing;
+    if (!s) return put('<p class="muted">Not loaded yet. Press Refresh.</p>');
+    const see = '<p><button type="button" data-loser>See everyone</button></p>';
+    if (!s.over) return put(`<p><b>${s.alive.length} of ${Object.keys(s.rows).length}</b> still in. ${fmtMoney(heldMoney(d.settings, count).loser)} is held for the winner.</p>${saved ? `<p class="mo-warn small">${names1(saved.winners)} was saved as the winner, but the scores now say it isn't over.</p>` : ''}${see}`);
+    // Saved before: it keeps its prize, even if the held money has changed since.
+    const r = loserResult(s, saved ? saved.prize : heldMoney(d.settings, count).loser);
+    const same = saved && JSON.stringify([...saved.winners].sort()) === JSON.stringify(r.winners);
+    put(`<p><b>${names1(r.winners)}</b> ${r.winners.length > 1 ? 'are the last ones left and split' : 'is the last one left and wins'} <b>${fmtMoney(r.prize)}</b> (week ${r.total}).</p>
+      ${same ? '<p class="okmsg">Saved ✓</p>' : `${saved ? `<p class="mo-warn small">This differs from what was saved: ${names1(saved.winners)}.</p>` : ''}<button type="button" class="primary" id="moLoserSave">${saved ? 'Save it again' : 'Save the winner'}</button><p class="errmsg" hidden></p>`}${see}`);
+    const b = el.querySelector('#moLoserSave');
+    if (b) b.onclick = () => run(b, b.nextElementSibling, () => saveResult(season, me.uid, `${season}-loser`, r), 'Loser pool winner saved.');
   }
   const pick = ({ players, winners, total, prize, shares }) => ({ players, winners, total, prize, shares });
 

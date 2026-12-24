@@ -11,9 +11,10 @@ const wins = w => (Number.isInteger(w) ? String(w) : w.toFixed(1));
 
 // ---------- League ----------
 export function leagueHtml(m) {
-  if (m.none?.pick || !m.wk || !m.wk.anyLocked) return needHtml(m);
+  const loser = m.loser ? `<button type="button" class="line" data-loser>${esc(m.loser)}<span class="go">See everyone</span></button>` : '';
+  if (m.none?.pick || !m.wk || !m.wk.anyLocked) return needHtml(m) + loser;
   const all = ranking(m);
-  const head = `<div class="top-need">${needHtml(m)}</div>`;
+  const head = `<div class="top-need">${needHtml(m)}</div>${loser}`;
   return `${head}${m.wide ? gridHtml(m, all) : raceHtml(m, all, 'l')}<div class="pad short"></div>`;
 }
 
