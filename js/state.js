@@ -2,6 +2,7 @@
 export const S = {
   me: null, connected: false,                    // connected: the server has confirmed who this is
   season: null, seasonType: null,
+  weekKnown: false,                              // ESPN has told us the week (otherwise it's kept from last time, or a guess)
   currentWeek: null, nowWeek: null,              // the week being played (18 once the playoffs start), and the week or playoff round
   week: null,                                    // the one being shown: 1 to 18, or 'P1' to 'P4' (weeks.js)
   tab: 'pick', timer: null,

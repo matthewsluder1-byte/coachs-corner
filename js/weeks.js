@@ -16,6 +16,9 @@ export const roundOf = w => ROUNDS.find(r => r.key === w) || null;
 export const isRound = w => !!roundOf(w);
 /** 1 to 18 for weeks, 19 to 22 for the rounds. */
 export const weekOrder = w => (isRound(w) ? LAST_WEEK + 1 + ROUNDS.indexOf(roundOf(w)) : w);
+/** What the menu offers: everything up to next week (or the next round), and the one being shown. */
+export const menuWeeks = (now, showing) => [...Array.from({ length: LAST_WEEK }, (_, i) => i + 1), ...ROUNDS.map(r => r.key)]
+  .filter(w => weekOrder(w) <= weekOrder(now) + 1 || w === showing);
 /** From the menu: '12' -> 12, 'P1' -> 'P1'. */
 export const parseWeek = v => (isRound(v) ? v : +v);
 

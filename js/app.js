@@ -8,7 +8,7 @@
 // and past weeks come from the results managers save (moneydata.js), so score refreshes read nothing from Firestore.
 import { fetchScoreboard, fetchWeek } from './espn.js';
 import { S, $, POOL_TABS } from './state.js';
-import { ROUNDS, isRound, roundNow, weekTitle, weekName, parseWeek } from './weeks.js';
+import { isRound, menuWeeks, roundNow, weekTitle, weekName, parseWeek } from './weeks.js';
 import { morph, skeleton, setBar } from './ui.js';
 import { showPick, seedPick, connectPick, askAhead, pickState, warmUp } from './pickui.js';
 import { openingTab } from './moment.js';
@@ -52,7 +52,7 @@ async function firstScores() {
     S.season = b.season; S.seasonType = b.seasonType; S.feedError = null;
     const round = roundNow(b);
     S.currentWeek = round ? 18 : b.seasonType === 2 ? b.week : 1;   // before the season: the first
-    S.nowWeek = round || S.currentWeek;
+    S.nowWeek = round || S.currentWeek; S.weekKnown = true;
     if (b.seasonType === 2 || (b.seasonType === 3 && round !== 'P4')) firstBoard = { week: S.nowWeek, board: b };   // near the Super Bowl it may be the Pro Bowl's
   } catch (e) {
     S.feedError = e.message;
@@ -95,7 +95,9 @@ function schedule() {
 // ---------- weeks ----------
 function drawWeeks() {
   const option = w => `<option value="${w}">${weekName(w)}${w === S.nowWeek ? ` (this ${isRound(w) ? 'round' : 'week'})` : ''}</option>`;
-  morph($('#weekSel'), `<optgroup label="Season">${Array.from({ length: 18 }, (_, i) => option(i + 1)).join('')}</optgroup>${S.replay ? '' : `<optgroup label="Playoffs">${ROUNDS.map(r => option(r.key)).join('')}</optgroup>`}`);
+  // Weeks more than a week away are left out. Without ESPN the week is a guess, so then the menu has them all.
+  const weeks = menuWeeks(S.weekKnown && !S.replay ? S.nowWeek : 'P4', S.week), rounds = S.replay ? [] : weeks.filter(isRound);
+  morph($('#weekSel'), `<optgroup label="Season">${weeks.filter(w => !isRound(w)).map(option).join('')}</optgroup>${rounds.length ? `<optgroup label="Playoffs">${rounds.map(option).join('')}</optgroup>` : ''}`);
   $('#weekSel').value = S.week;
   $('#weekName').textContent = weekTitle(S.week);
 }
