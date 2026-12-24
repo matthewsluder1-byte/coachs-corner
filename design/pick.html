@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>Coach's Corner has moved</title>
+  <script>
+    // Same page at the new address, with everything after the "?" and "#" kept, so old invite links still work.
+    var page = location.pathname.replace(/^\/coachs-corner\/?/, '');
+    if (!/^design\/(pick|live)\.html$/.test(page)) page = '';
+    var to = 'https://coachscorner.web.app/' + page + location.search + location.hash;
+    location.replace(to);
+    addEventListener('DOMContentLoaded', function () { document.getElementById('go').href = to; });
+  </script>
+  <style>body { font: 18px/1.5 system-ui, sans-serif; max-width: 30em; margin: 15vh auto; padding: 0 20px; } a { color: inherit; font-weight: 700; }</style>
+</head>
+<body>
+  <h1>Coach's Corner has moved</h1>
+  <p>It's now at <a id="go" href="https://coachscorner.web.app/">coachscorner.web.app</a>. Sign in there once and your picks will be waiting.</p>
+</body>
+</html>
