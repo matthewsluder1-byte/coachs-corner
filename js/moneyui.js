@@ -4,7 +4,7 @@
 // It does not reload by itself (score refreshes leave it alone); there is a Refresh button.
 import { getDocs, friendly } from './fb.js';
 import { lcol } from './league.js';
-import { loadWeek, loadRoster, revealGroup, weekId } from './picks.js';
+import { loadWeek, loadRoster, revealSafe, weekId } from './picks.js';
 import { fetchScoreboard } from './espn.js';
 import { weekResult } from './results.js';
 import { copy } from './members.js';
@@ -33,7 +33,7 @@ export async function renderMoney(v, c) {
       manager ? getDocs(lcol('members')).then(s => s.docs.map(x => ({ uid: x.id, ...x.data() }))) : [],
     ]);
     d = money; users = people;
-    names = { ...roster, ...Object.fromEntries(people.map(u => [u.uid, u.name])) };
+    names = { ...roster.names, ...Object.fromEntries(people.map(u => [u.uid, u.name])) };
   }
   // Drawing stops if the person has moved to another tab (this box is then gone from the page).
   const box = document.createElement('div');
@@ -238,7 +238,7 @@ export async function renderMoney(v, c) {
       if (!weekPanel) {
         const [week, board] = await Promise.all([loadWeek(season, c.week), fetchScoreboard(season, c.week)]);
         if (week && Object.values(week.groups).every(g => g.lockAtMs <= Date.now())) {
-          const entries = (await Promise.all(Object.entries(week.groups).map(([gid, g]) => revealGroup(season, c.week, gid, g.lockAtMs)))).flat();
+          const entries = (await Promise.all(Object.entries(week.groups).map(([gid, g]) => revealSafe(season, c.week, gid, g.lockAtMs)))).flat();
           weekPanel = { week, entries, events: new Map(board.events.map(e => [String(e.id), e])) };
         } else weekPanel = { week, waiting: true };
       }

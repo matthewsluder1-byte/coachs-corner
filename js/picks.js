@@ -2,10 +2,9 @@
 //
 // Read budget: a week is one read; your own picks are one small query; after a lock, each group's
 // picks are read once per device and then kept in the browser (they can't change after the lock).
-import { db, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion } from './fb.js';
+import { doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion, restartConnection } from './fb.js';
 import { ldoc, lcol, lcolIn, openLeague } from './league.js';
-import { lockTime } from './scoring.js';
-import { tiebreakerGameId } from './parser.js';
+import { lockTime, tiebreakerGameId } from './scoring.js';
 
 export const weekId = (season, week) => `${season}-${String(week).padStart(2, '0')}`;
 
@@ -142,8 +141,24 @@ export async function revealGroup(season, week, groupId, lockAtMs) {
   return entries;
 }
 
-/** Everyone's display names: { uid: name }. */
-export async function loadRoster() {
-  const s = await getDoc(ldoc('info', 'roster'));
-  return s.exists() ? (s.data().names || {}) : {};
+/** revealGroup, trying once more on a new connection if the server refuses (see restartConnection). */
+export async function revealSafe(...args) {
+  try { return await revealGroup(...args); }
+  catch (e) {
+    if (e.code !== 'permission-denied') throw e;
+    await restartConnection();
+    return revealGroup(...args);
+  }
 }
+
+/** { names: { uid: name } (people who left included, for old picks), active: [uid] }. See syncRoster in members.js. */
+export async function loadRoster() {
+  const s = await getDoc(ldoc('info', 'roster')), names = {}, active = [];
+  for (const [k, name] of Object.entries((s.exists() && s.data().names) || {})) {
+    const left = k.startsWith(FORMER);
+    names[left ? k.slice(FORMER.length) : k] = name;
+    if (!left) active.push(k);
+  }
+  return { names, active };
+}
+export const FORMER = 'former:';

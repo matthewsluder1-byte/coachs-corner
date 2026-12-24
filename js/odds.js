@@ -7,9 +7,7 @@
 // Pool model: Monte Carlo over the games that are not final. Picks not known yet (HIDDEN, or
 // NO PICK before the lock) are drawn from how the rest of the pool picked that game, nudged
 // toward the favorite. Ties for first split the win; Monday-total guesses break ties when saved.
-import { gameResult, lockTime, lastPasted } from './scoring.js';
-import { HIDDEN, NONE } from './parser.js';
-import { isTeam } from './merge.js';
+import { gameResult, lockTime, HIDDEN, NONE, isTeam } from './scoring.js';
 
 const SIGMA = 13.45;
 const POSSESSION_PTS = 1.5;
@@ -78,7 +76,6 @@ export function weekOdds(weekData, eventsById, { now = Date.now(), sims = 10000,
   const pids = Object.keys(weekData.picks);
   const P = pids.length, G = games.length;
   const lines = weekData.lines || {};
-  const pastedAt = lastPasted(weekData);
 
   const gm = games.map(g => {
     const ev = eventsById.get(g.id);
@@ -91,8 +88,7 @@ export function weekOdds(weekData, eventsById, { now = Date.now(), sims = 10000,
     for (const pid of pids) { const v = weekData.picks[pid][g.id]; if (isTeam(v)) { tot++; if (v === g.home) home++; } }
     const prior = clamp(0.5 + 1.4 * (pre - 0.5), 0.05, 0.95);
     const pickHome = (home + 2 * prior) / (tot + 2);
-    // Locked for NO PICK purposes only if the grid was pasted after the lock (see scoring.js).
-    return { g, res, pHome, pickHome, locked: now >= lockTime(g) && pastedAt >= lockTime(g), final: !!res };
+    return { g, res, pHome, pickHome, locked: now >= lockTime(g), final: !!res };
   });
 
   // Per player: fixed correct count + per-game cell kinds for the undecided part.

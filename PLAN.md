@@ -1,7 +1,7 @@
 # Coach's Corner: build plan
 
 Goal: **Coach's Corner**, an NFL pick'em app that replaces footballfrenzyonline.com for our pool, starting with the **2027 season, Week 1**.
-Each player signs in, makes their own picks, and gets the live scores, odds, Sweat and Season
+Each player signs in, makes their own picks, and gets the live scores, odds, Grid and Season
 pages from the current tracker. A manager runs the pool day to day; Matt is the site admin.
 
 Starting point: a copy of the 2026 tracker (`nfl-pickem`), without its pool data or history.
@@ -50,7 +50,7 @@ disaster on a Sunday. The design keeps well under:
 
 - Picks don't change after they lock, so each device reads a week's revealed picks **once** and keeps them
   in the browser. Refreshes after that ask only "anything changed since …?", which costs about 1 read.
-- Live scores, odds and the Sweat tab come from ESPN and the browser, not Firestore.
+- Live scores, odds and the chart come from ESPN and the browser, not Firestore.
 - Finished weeks are stored as one small results document each, so the Season page reads a few
   documents, not every pick.
 - Estimate for 100 players on two devices each: about 30,000 reads in a typical week, with Sunday the
@@ -93,9 +93,13 @@ leagues/{lid}              name, season, ownerUid
 4. **Money tracker.** Each league's manager sets the entry fee (once or weekly), the weekly prize and the season
    1st/2nd/3rd prizes (fixed amounts or a share of the pot). Record payments, who's paid / owes, the pot, and
    payouts from the results (weekly prize split on ties). Every change is logged; players see the current fee and prizes.
-5. **Bring over the tracker pages.** Live, Sweat, Picks grid, Season, the win-% chart and player cards,
-   reading from Firestore instead of pasted files. Remove the paste import code and the analyst-picks display
-   (the Import tab is already gone; Sweat, Picks and Season are hidden until this phase).
+5. **Bring over the tracker pages.** Live (with the old Sweat tab folded in), Grid (was Picks), Season, the win-%
+   chart and player cards, all from the league's own picks. The paste import and analyst-picks code is gone.
+   Tabs: Pick, Live, Grid, Season, Money, and Manage for managers.
+   - Other people's picks show as each group of games locks. Before the first lock there's no "most likely to win" list.
+   - Season counts the results managers save on the Money tab, plus the week being played. A finished week nobody
+     has saved is listed as "not counted yet".
+   - People removed from a league stop counting, but keep their name on old results.
 6. **Launch prep.** A dry run with a few players on 2026 playoff games or a replayed week. Invite everyone
    for 2027. Write the README (setup, weekly routine for the manager, every assumption, and what breaks if
    ESPN changes).

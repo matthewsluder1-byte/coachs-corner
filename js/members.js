@@ -3,17 +3,23 @@
 import { getDoc, setDoc, updateDoc, serverTimestamp, newCode, friendly } from './fb.js';
 import { ldoc, openLeague, inviteUrl as urlFor } from './league.js';
 import { ROLE } from './auth.js';
+import { FORMER } from './picks.js';
 
 /**
  * Keeps info/roster (the names every member can see) in step with approved members.
- * Names of removed players stay, so their old picks still show a name.
+ * Names of removed players stay, filed under "former:", so their old picks still show a name but they no longer count.
  */
 async function syncRoster(users) {
   const ref = ldoc('info', 'roster');
   const s = await getDoc(ref);
   const names = s.exists() ? { ...(s.data().names || {}) } : {};
   let changed = !s.exists();
-  for (const u of users) if (u.status === 'active' && names[u.uid] !== u.name) { names[u.uid] = u.name; changed = true; }
+  for (const u of users) {
+    const old = FORMER + u.uid;
+    if (u.status === 'active') {
+      if (names[u.uid] !== u.name || old in names) { names[u.uid] = u.name; delete names[old]; changed = true; }
+    } else if (u.uid in names) { names[old] = names[u.uid]; delete names[u.uid]; changed = true; }
+  }
   if (changed) await setDoc(ref, { names });
 }
 
@@ -132,7 +138,7 @@ export async function renderMembers(v, me, usersPromise) {
       try {
         await updateDoc(ldoc('members', u.uid), { status, statusBy: me.uid, statusAt: serverTimestamp(), updatedAt: serverTimestamp() });
         u.status = status;
-        if (status === 'active') syncRoster(users).catch(() => {});
+        syncRoster(users).catch(() => {});
         flash = status === 'active' ? `${u.name} is in the league.` : `${u.name} removed.`;
         draw();
       } catch (e) { b.disabled = false; err(e); }

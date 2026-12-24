@@ -1,8 +1,7 @@
 // Minimal in-browser test runner. Open tests/index.html through the local server.
 import { tests } from './harness.js';
-import './parser.test.js';
+import './scoring.test.js';
 import './odds.test.js';
-import './store.test.js';
 import './season.test.js';
 
 const out = document.getElementById('out');

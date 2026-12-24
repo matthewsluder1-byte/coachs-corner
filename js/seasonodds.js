@@ -12,8 +12,7 @@
 //   - Ties on total: lowest average Monday miss wins. Future misses are drawn around each player's
 //     own average so far.
 import { weekOdds, rng } from './odds.js';
-import { gameResult } from './scoring.js';
-import { isTeam } from './merge.js';
+import { gameResult, isTeam } from './scoring.js';
 
 const Q_PRIOR = 0.66, Q_WEIGHT = 30;      // how often the pool's majority pick wins (NFL favorites: ~2/3)
 // How often a player goes with the pool's majority. A player's own rate only takes over as their picks

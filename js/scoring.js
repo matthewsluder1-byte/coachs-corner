@@ -1,6 +1,17 @@
 // Correct / max-possible counts and pick locks.
-import { HIDDEN, NONE } from './parser.js';
-import { isTeam } from './merge.js';
+
+export const HIDDEN = 'HIDDEN';   // picked or not, we can't see it yet
+export const NONE = 'NONE';       // no pick
+export const isTeam = v => !!v && v !== HIDDEN && v !== NONE;
+
+const etWeekday = iso => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(iso));
+
+/** The Monday game whose total breaks ties: the second one if there are two; no Monday game -> the week's last game. */
+export function tiebreakerGameId(games) {
+  const sorted = [...games].sort((a, b) => a.order - b.order);
+  const mon = sorted.filter(g => etWeekday(g.kickoff) === 'Mon');
+  return (mon[1] || mon[0] || sorted[sorted.length - 1])?.id ?? null;
+}
 
 /** Winner abbreviation, 'TIE', 'VOID' (postponed/canceled: counts for nobody), or null if not final. */
 export function gameResult(ev) {
@@ -41,33 +52,26 @@ export function lockTime(game) {
   return Math.min(k, poolNoon(sunday.y, sunday.m, sunday.d));
 }
 
-/** When the grid was last pasted (ms). Older week files without a log count as pasted after every lock. */
-export const lastPasted = weekData => { const at = weekData?.log?.at(-1)?.at; return at ? Date.parse(at) : Infinity; };
-
 /**
  * Per player, per game cell state:
- *   win / loss            final, decided
- *   open                  pick known, game not final
- *   hidden                pick not revealed yet (could still be right)
- *   pending-none          no pick yet and the game is not locked (they can still pick)
- *   none                  no pick, game locked, and pasted after the lock: cannot be right
- *                         (NO PICK from a paste before the lock stays pending-none: they may have picked since)
- *   unknown               game final but pick still HIDDEN: re-paste to reveal
+ *   win / loss      final, decided (a missing pick is a loss)
+ *   open            pick known, game not final
+ *   hidden          pick not revealed yet (could still be right)
+ *   pending-none    no pick yet and the game is not locked (they can still pick)
+ *   none            no pick, game locked: cannot be right
+ *   unknown         game final but the pick hasn't loaded
  */
 export function scorePlayers(weekData, eventsById, nowMs = Date.now()) {
   const games = [...weekData.games].sort((a, b) => a.order - b.order);
-  const pastedAt = lastPasted(weekData);
   const results = Object.fromEntries(games.map(g => [g.id, gameResult(eventsById.get(g.id))]));
   return Object.entries(weekData.picks).map(([pid, picks]) => {
     let correct = 0, possible = 0;
     const cells = games.map(g => {
       const v = picks[g.id] ?? NONE;
       const res = results[g.id];
-      // A NO PICK only counts as a miss once the grid was pasted after that game locked;
-      // one seen in an earlier paste may well have been filled in before the lock.
-      const locked = nowMs >= lockTime(g) && pastedAt >= lockTime(g);
+      const locked = nowMs >= lockTime(g);
       let st;
-      if (res) st = v === HIDDEN || (v === NONE && pastedAt < lockTime(g)) ? 'unknown' : v === res ? 'win' : 'loss';
+      if (res) st = v === HIDDEN ? 'unknown' : v === res ? 'win' : 'loss';
       else if (isTeam(v)) st = 'open';
       else if (v === HIDDEN) st = 'hidden';
       else st = locked ? 'none' : 'pending-none';

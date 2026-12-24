@@ -5,12 +5,7 @@
 // - Managers: if the week isn't open yet, a preview of the games and lock times, and an "Open week" button.
 import { planWeek, openWeek, loadWeek, loadMyEntries, saveEntry, revealGroup, loadRoster, weekId } from './picks.js';
 import { planCopy } from './copypicks.js';
-import { friendly, db, disableNetwork, enableNetwork } from './fb.js';
-
-async function restartConnection() {
-  try { await disableNetwork(db); } catch { /* already off */ }
-  try { await enableNetwork(db); } catch { /* comes back by itself */ }
-}
+import { friendly, restartConnection } from './fb.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Is this pick still the one a manager set? (Once the player changes it, it's their own.) */
@@ -58,6 +53,9 @@ export function renderPick(v, c) {
   }
   draw();
 }
+
+/** Goes up each time picks are saved, so the other tabs know to read them again. */
+export let saves = 0;
 
 /** True if there are picks that haven't reached the server yet. */
 export const hasUnsaved = () => Object.keys(st.pending).length > 0;
@@ -150,6 +148,7 @@ async function flush(g) {
     await saveEntry(ctx.season, ctx.week, ctx.me.uid, g, st.week.groups[g].lockAtMs, p);
     if (st.wid !== wid) return;
     st.mine[g] = p;
+    saves++;
     if (st.pending[g] === p) delete st.pending[g];
     st.status[g] = st.pending[g] ? 'unsaved' : 'saved';
   } catch (e) {
@@ -198,7 +197,7 @@ function maybeReveal() {
     const wid = st.wid;
     (async () => {
       try {
-        if (!st.roster) st.roster = await loadRoster();
+        if (!st.roster) st.roster = (await loadRoster()).names;
         const entries = await revealGroup(ctx.season, ctx.week, k, g.lockAtMs);
         if (st.wid === wid) { st.reveal[k] = entries; draw(); }
       } catch {

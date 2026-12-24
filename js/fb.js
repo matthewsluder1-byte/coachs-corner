@@ -39,6 +39,15 @@ export {
   query, where, Timestamp, deleteDoc, disableNetwork, enableNetwork, arrayUnion, increment,
 };
 
+/**
+ * A connection opened before a lock is judged by that earlier time, so the server can go on refusing picks that have
+ * just been revealed. Starting a new connection fixes it.
+ */
+export async function restartConnection() {
+  try { await disableNetwork(db); } catch { /* already off */ }
+  try { await enableNetwork(db); } catch { /* comes back by itself */ }
+}
+
 /** A random invite code (URL-safe, 22 characters). */
 export function newCode() {
   const b = new Uint8Array(16);

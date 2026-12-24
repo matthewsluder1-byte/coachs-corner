@@ -1,10 +1,32 @@
 // Reading and writing a league's money (Phase 4). See firestore.rules for who can do what.
 // Each write saves its log line (or moves the pot) in the same step; the rules refuse one without the other.
-import { doc, getDoc, getDocs, query, where, writeBatch, serverTimestamp, increment } from './fb.js';
-import { ldoc, lcol } from './league.js';
+import { doc, getDoc, getDocs, query, where, writeBatch, serverTimestamp, increment, Timestamp } from './fb.js';
+import { ldoc, lcol, openLeague } from './league.js';
 
 const rows = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
 const newest = (a, b) => (b.at?.toMillis?.() ?? 0) - (a.at?.toMillis?.() ?? 0);
+
+/**
+ * Saved week results (and season prizes), in week order. Kept in the browser; each call asks only for ones saved
+ * since the last, which costs about one read however far into the season it is.
+ */
+export async function loadResults(season) {
+  const key = `cc.results1.${openLeague().id}.${season}`;
+  let have = { last: 0, rows: [] };
+  try { have = JSON.parse(localStorage.getItem(key)) || have; } catch { /* start over */ }
+  const q = have.last ? query(lcol('results'), where('at', '>', Timestamp.fromMillis(have.last))) : query(lcol('results'));
+  const byId = Object.fromEntries(have.rows.map(r => [r.id, r]));
+  let last = have.last;
+  (await getDocs(q)).forEach(d => {
+    const r = d.data();
+    last = Math.max(last, r.at.toMillis());
+    if (r.season === season) byId[d.id] = { id: d.id, week: r.week, players: r.players, winners: r.winners, prize: r.prize, shares: r.shares };
+  });
+  const order = r => (r.week === 'season' ? 99 : r.week);
+  const all = Object.values(byId).sort((a, b) => order(a) - order(b));
+  try { localStorage.setItem(key, JSON.stringify({ last, rows: all })); } catch { /* full or private mode */ }
+  return all;
+}
 
 /** What any member may see: the fee and prizes, the pot, saved results, and their own entries (all entries for a manager). */
 export async function loadMoney(season, uid, manager) {
@@ -12,13 +34,13 @@ export async function loadMoney(season, uid, manager) {
   const [plan, pot, results, ledger] = await Promise.all([
     getDoc(ldoc('money', String(season))),
     getDoc(ldoc('pot', String(season))),
-    getDocs(query(lcol('results'), where('season', '==', season))),
+    loadResults(season),
     getDocs(query(lcol('ledger'), where('season', '==', season), ...mine)),
   ]);
   return {
     settings: plan.exists() ? plan.data().settings : null,
     pot: pot.exists() ? { in: pot.data().in, out: pot.data().out } : { in: 0, out: 0 },
-    results: rows(results).sort((a, b) => (a.week === 'season' ? 99 : a.week) - (b.week === 'season' ? 99 : b.week)),
+    results,
     ledger: rows(ledger).sort(newest),
   };
 }
