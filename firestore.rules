@@ -34,7 +34,8 @@ rules_version = '2';
 //   audit/{id}            { action, by, at, uid, wid, group, entry, picks, tiebreak }  add-only; manager/admin read
 //
 // Phase 4: money. Every amount is a whole number of cents. {season} is the year, e.g. 2027.
-//   money/{season}    { settings: {feeType, fee, weekly, prizeType, first, second, third}, by, at, log }   members read
+//   money/{season}    { settings: {feeType, fee, weeklyType, weekly, prizeType, first, second, third, playoffsType, playoffs,
+//                         loserType, loser}, by, at, log }   members read. Types: fixed | player (each) | percent
 //   ledger/{id}       { uid, season, type: payment|payout|adjust, amount, note, by, at, undoes? }
 //                         Add-only, written by managers. A player reads only their own. A mistake is taken back with
 //                         an "undo" entry (id undo_{id}, same amount with the sign turned round), once at most.
@@ -320,14 +321,18 @@ service cloud.firestore {
 
       match /money/{season} {
         function s() { return request.resource.data.settings; }
+        // Plans from before the types existed leave them out: that means fixed.
+        function kind(k) { return s().get(k, 'fixed'); }
+        function pays(k, n) { return kind(k) in ['fixed', 'player', 'percent'] && cents(n) && (kind(k) != 'percent' || n <= 100); }
         allow get: if isMember();
         allow create, update: if isManager()
           && request.resource.data.keys().hasOnly(['settings', 'by', 'at', 'log'])
           && stamped(request.resource.data)
-          && s().keys().hasOnly(['feeType', 'fee', 'weekly', 'prizeType', 'first', 'second', 'third'])
-          && s().feeType in ['season', 'week'] && s().prizeType in ['fixed', 'percent']
-          && cents(s().fee) && cents(s().weekly) && cents(s().first) && cents(s().second) && cents(s().third)
-          && (s().prizeType == 'fixed' || s().first + s().second + s().third <= 100)
+          && s().keys().hasOnly(['feeType', 'fee', 'weeklyType', 'weekly', 'prizeType', 'first', 'second', 'third', 'playoffsType', 'playoffs', 'loserType', 'loser'])
+          && s().feeType in ['season', 'week'] && s().prizeType in ['fixed', 'player', 'percent']
+          && cents(s().fee) && cents(s().first) && cents(s().second) && cents(s().third)
+          && pays('weeklyType', s().weekly) && pays('playoffsType', s().get('playoffs', 0)) && pays('loserType', s().get('loser', 0))
+          && (s().prizeType != 'percent' || s().first + s().second + s().third <= 100)
           && logLine(request.resource.data.log).at == request.time
           && logLine(request.resource.data.log).action == 'settings'
           && string(logLine(request.resource.data.log).season) == season

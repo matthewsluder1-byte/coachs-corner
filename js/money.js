@@ -1,7 +1,11 @@
 // Money sums for one league and season. Pure (no database, no page). Every amount is a whole number of cents.
 //
-// settings: { feeType: 'season' | 'week', fee, weekly, prizeType: 'fixed' | 'percent', first, second, third }
-//   fixed: first/second/third are cents. percent: a share of what's left of the money paid in after the weekly prizes.
+// settings: { feeType: 'season' | 'week', fee, weeklyType, weekly, prizeType, first, second, third,
+//             playoffsType, playoffs, loserType, loser }
+//   Each type is 'fixed' (cents), 'player' (cents for each player in the league) or 'percent' (a whole number).
+//   A season fee counts as 18 equal weekly credits. Percent means, for the weekly prize: of that week's credits;
+//   for the money held for the playoffs and the loser pool: of all the fees; for the season prizes: of what's left
+//   after the weekly prizes and the held money. Plans saved before these options have no types: those are 'fixed'.
 // ledger:   [{ uid, type, amount }]  payment = player paid in; payout = prize money handed over;
 //           adjust = changes what someone owes (minus = owes less). An undo is the same entry with the sign turned round.
 // results:  [{ week: 1-18 | 'season', players: { uid: { correct, miss } }, winners: [uid], prize, shares: { uid: cents } }]
@@ -26,15 +30,33 @@ export function split(cents, uids) {
   return Object.fromEntries(uids.map((u, i) => [u, each + (i < extra ? 1 : 0)]));
 }
 
-/** What the plan adds up to if everyone pays: { income, weekly, left, prizes: [1st, 2nd, 3rd], spare }. spare < 0 = prizes are more than the fees. */
+/** An amount in cents: x as is, x for each player, or x percent of `whole`. */
+const amount = (type, x, players, whole) => (type === 'player' ? x * players : type === 'percent' ? Math.floor(Math.max(0, whole) * x / 100) : x) || 0;
+
+/** All the fees for the season, if everyone pays. */
+const allFees = (s, players) => s.fee * players * (s.feeType === 'week' ? WEEKS : 1);
+
+/** What one player's fee is worth each week (a season fee is 18 equal credits). Can have a fraction of a cent. */
+export const weekCredit = s => s.fee / (s.feeType === 'week' ? 1 : WEEKS);
+
+/** The weekly prize with this many players in the league. */
+export const weeklyPrize = (s, players) => amount(s.weeklyType, s.weekly, players, allFees(s, players) / WEEKS);
+
+/** Money set aside for the season: { playoffs, loser }. */
+export const heldMoney = (s, players) => ({
+  playoffs: amount(s.playoffsType, s.playoffs, players, allFees(s, players)),
+  loser: amount(s.loserType, s.loser, players, allFees(s, players)),
+});
+
+/** What the plan adds up to if everyone pays: { income, week (one week's prize), weekly (all 18), held, left, prizes: [1st, 2nd, 3rd], spare }. spare < 0 = more goes out than comes in. */
 export function planTotals(s, players) {
-  const income = s.fee * players * (s.feeType === 'week' ? WEEKS : 1), weekly = s.weekly * WEEKS, left = income - weekly;
-  const prizes = seasonPrizes(s, left);
-  return { income, weekly, left, prizes, spare: left - prizes.reduce((a, b) => a + b, 0) };
+  const income = allFees(s, players), week = weeklyPrize(s, players), weekly = week * WEEKS, held = heldMoney(s, players);
+  const left = income - weekly - held.playoffs - held.loser, prizes = seasonPrizes(s, left, players);
+  return { income, week, weekly, held, left, prizes, spare: left - prizes.reduce((a, b) => a + b, 0) };
 }
 
-/** 1st, 2nd and 3rd prize in cents. left = money paid in, minus the weekly prizes. */
-export const seasonPrizes = (s, left) => [s.first, s.second, s.third].map(x => (s.prizeType === 'percent' ? Math.floor(Math.max(0, left) * x / 100) : x));
+/** 1st, 2nd and 3rd prize in cents. left = money paid in, minus the weekly prizes and the held money. */
+export const seasonPrizes = (s, left, players = 0) => [s.first, s.second, s.third].map(x => amount(s.prizeType, x, players, left));
 
 /** The season table from the saved weeks: most correct, then lowest average Monday-total miss. Exact ties share a rank. */
 export function seasonTable(results, only = null) {

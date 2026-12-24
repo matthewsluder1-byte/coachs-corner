@@ -9,7 +9,7 @@ import { fetchScoreboard } from './espn.js';
 import { weekResult } from './results.js';
 import { copy } from './members.js';
 import { loadMoney, loadMoneyLog, savePlan, addEntry, saveResult } from './moneydata.js';
-import { WEEKS, fmtMoney, parseMoney, planTotals, seasonPrizes, seasonTable, seasonShares, balance } from './money.js';
+import { WEEKS, fmtMoney, parseMoney, planTotals, weeklyPrize, heldMoney, weekCredit, seasonPrizes, seasonTable, seasonShares, balance } from './money.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = t => (t?.toDate ? t.toDate().toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
@@ -17,6 +17,8 @@ const TYPE = { payment: 'Paid in', payout: 'Prize paid out', adjust: 'Fee adjust
 const PLACE = ['1st', '2nd', '3rd'];
 const sumShares = results => results.filter(r => r.week !== 'season').reduce((a, r) => a + Object.values(r.shares).reduce((x, y) => x + y, 0), 0);
 
+/** "$10 a player", "70%" or "$400". */
+const how = (type, x) => (type === 'percent' ? `${x}%` : type === 'player' ? `${fmtMoney(x)} a player` : fmtMoney(x));
 let chosen = null;   // the season picked in the menu, if not the current one
 
 /** c = { season, week, seasonType, currentWeek, me } */
@@ -25,7 +27,7 @@ export async function renderMoney(v, c) {
   const season = chosen ?? c.season;
   // Weekly fees due so far: one per week, up to the week being played.
   const weeksDue = season < c.season ? WEEKS : season > c.season ? 0 : c.seasonType === 3 ? WEEKS : c.seasonType === 2 ? Math.min(c.currentWeek, WEEKS) : 0;
-  let d, users = [], names = {}, weekPanel = null, flash = '';
+  let d, users = [], names = {}, count = 0, weekPanel = null, flash = '';
 
   async function load() {
     const [money, roster, people] = await Promise.all([
@@ -33,6 +35,7 @@ export async function renderMoney(v, c) {
       manager ? getDocs(lcol('members')).then(s => s.docs.map(x => ({ uid: x.id, ...x.data() }))) : [],
     ]);
     d = money; users = people;
+    count = manager ? people.filter(u => u.status === 'active').length : roster.active.length;   // payouts can depend on how many are in
     names = { ...roster.names, ...Object.fromEntries(people.map(u => [u.uid, u.name])) };
   }
   // Drawing stops if the person has moved to another tab (this box is then gone from the page).
@@ -79,15 +82,18 @@ export async function renderMoney(v, c) {
     </section>`;
   }
   function planHtml() {
-    const s = d.settings, pct = s.prizeType === 'percent';
-    const places = [s.first, s.second, s.third].map((x, i) => (x ? `${PLACE[i]} ${pct ? `${x}%` : fmtMoney(x)}` : '')).filter(Boolean).join(' · ');
+    const s = d.settings, pct = s.prizeType === 'percent', week = weeklyPrize(s, count), held = heldMoney(s, count);
+    const per = (type, x, of) => (type === 'player' ? `<br><span class="muted small">${fmtMoney(x)} for each of ${count} players</span>` : type === 'percent' ? `<br><span class="muted small">${x}% of ${of}, with ${count} players</span>` : '');
+    const places = [s.first, s.second, s.third].map((x, i) => (x ? `${PLACE[i]} ${pct ? `${x}%` : fmtMoney(s.prizeType === 'player' ? x * count : x)}` : '')).filter(Boolean).join(' · ');
     return `<section class="mo-card">
       <h3>The pot</h3>
       <p class="mo-big"><b>${fmtMoney(d.pot.in)}</b> <span class="muted small">paid in so far${d.pot.out ? `, ${fmtMoney(d.pot.out)} paid out in prizes` : ''}</span></p>
       <dl class="mo-plan">
         <div><dt>Entry fee</dt><dd>${s.fee ? `${fmtMoney(s.fee)} ${s.feeType === 'week' ? 'a week' : 'for the season'}` : 'None'}</dd></div>
-        <div><dt>Weekly winner</dt><dd>${s.weekly ? `${fmtMoney(s.weekly)} <span class="muted small">split if tied</span>` : 'No weekly prize'}</dd></div>
-        <div><dt>Season</dt><dd>${places || 'No season prizes'}${places && pct ? '<br><span class="muted small">of what\'s left after the weekly prizes</span>' : ''}</dd></div>
+        <div><dt>Weekly winner</dt><dd>${week ? `${fmtMoney(week)} <span class="muted small">split if tied</span>${per(s.weeklyType, s.weekly, "the week's credits")}` : 'No weekly prize'}</dd></div>
+        <div><dt>Season</dt><dd>${places || 'No season prizes'}${places && pct ? '<br><span class="muted small">of what\'s left after everything else</span>' : ''}</dd></div>
+        ${held.playoffs ? `<div><dt>Held for the playoffs</dt><dd>${fmtMoney(held.playoffs)}${per(s.playoffsType, s.playoffs, 'the fees')}</dd></div>` : ''}
+        ${held.loser ? `<div><dt>Held for the loser pool</dt><dd>${fmtMoney(held.loser)}${per(s.loserType, s.loser, 'the fees')}</dd></div>` : ''}
       </dl></section>`;
   }
   function winnersHtml() {
@@ -108,29 +114,35 @@ export async function renderMoney(v, c) {
 
   // ---------- managers ----------
   function settingsHtml() {
-    const s = d.settings || { feeType: 'season', fee: 0, weekly: 0, prizeType: 'fixed', first: 0, second: 0, third: 0 };
-    const amt = x => (x ? (x / 100).toFixed(x % 100 ? 2 : 0) : ''), prize = x => (s.prizeType === 'percent' ? x || '' : amt(x));
+    const s = { feeType: 'season', fee: 0, weeklyType: 'fixed', weekly: 0, prizeType: 'fixed', first: 0, second: 0, third: 0, playoffsType: 'fixed', playoffs: 0, loserType: 'fixed', loser: 0, ...d.settings };
+    const amt = x => (x ? (x / 100).toFixed(x % 100 ? 2 : 0) : ''), shown = (type, x) => (type === 'percent' ? x || '' : amt(x));
+    const kinds = (name, label, percent) => `<label>${label}<select name="${name}">${[['fixed', 'Set amount ($)'], ['player', '$ for each player'], ['percent', percent]].map(([k, t]) => `<option value="${k}" ${s[name] === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
     const field = (name, label, val) => `<label>${label}<input name="${name}" inputmode="decimal" autocomplete="off" placeholder="0" value="${val}"></label>`;
     return `<details class="mo-card" ${d.settings ? '' : 'open'}><summary>Entry fee and prizes</summary>
       <form id="moSet" class="authform">
         <div class="mo-two">${field('fee', 'Entry fee ($)', amt(s.fee))}
           <label>Charged<select name="feeType"><option value="season" ${s.feeType === 'season' ? 'selected' : ''}>Once a season</option><option value="week" ${s.feeType === 'week' ? 'selected' : ''}>Every week</option></select></label></div>
-        ${field('weekly', 'Weekly prize ($), split if tied', amt(s.weekly))}
-        <label>Season prizes as<select name="prizeType"><option value="fixed" ${s.prizeType === 'fixed' ? 'selected' : ''}>Set amounts ($)</option><option value="percent" ${s.prizeType === 'percent' ? 'selected' : ''}>Percent, after weekly prizes</option></select></label>
-        <div class="mo-three">${field('first', '1st', prize(s.first))}${field('second', '2nd', prize(s.second))}${field('third', '3rd', prize(s.third))}</div>
+        <div class="mo-two">${field('weekly', 'Weekly prize, split if tied', shown(s.weeklyType, s.weekly))}${kinds('weeklyType', 'Paid as', "% of the week's credits")}</div>
+        <div class="mo-two">${field('playoffs', 'Hold for the playoffs', shown(s.playoffsType, s.playoffs))}${kinds('playoffsType', 'Held as', '% of all fees')}</div>
+        <div class="mo-two">${field('loser', 'Hold for the loser pool', shown(s.loserType, s.loser))}${kinds('loserType', 'Held as', '% of all fees')}</div>
+        ${kinds('prizeType', 'Season prizes as', "% of what's left after the rest")}
+        <div class="mo-three">${field('first', '1st', shown(s.prizeType, s.first))}${field('second', '2nd', shown(s.prizeType, s.second))}${field('third', '3rd', shown(s.prizeType, s.third))}</div>
         <p id="moSum" class="small"></p>
         <button type="submit" class="primary">Save fee and prizes</button>
         <p class="errmsg" hidden></p>
-        <p class="muted small">Everyone in the league sees these. A new weekly prize applies to weeks you haven't saved yet; each change is logged.</p>
+        <p class="muted small">Everyone in the league sees these. Payouts for each player or by percent go up and down with the number of players in the league. A week you've saved keeps the prize it had; each change is logged.</p>
       </form></details>`;
   }
   /** Reads the settings form: { s } or { problem }. */
   function readSettings(f) {
-    const g = n => f.elements[n].value, pct = g('prizeType') === 'percent';
-    const s = { feeType: g('feeType'), fee: parseMoney(g('fee')), weekly: parseMoney(g('weekly')), prizeType: g('prizeType') };
-    for (const n of ['first', 'second', 'third']) s[n] = pct ? (/^\d{0,3}$/.test(g(n).replace(/[%\s]/g, '')) ? Number(g(n).replace(/[%\s]/g, '')) : null) : parseMoney(g(n));
-    if (Object.values(s).includes(null)) return { problem: pct ? 'Use dollar amounts like 25 or 12.50, and whole percents.' : 'Use dollar amounts like 25 or 12.50.' };
-    if (pct && s.first + s.second + s.third > 100) return { problem: 'The season percents add up to more than 100.' };
+    const g = n => f.elements[n].value, s = { feeType: g('feeType'), fee: parseMoney(g('fee')) };
+    const whole = t => { const x = t.replace(/[%\s]/g, ''); return /^\d{0,3}$/.test(x) && Number(x) <= 100 ? Number(x) : null; };
+    for (const [type, fields] of [['weeklyType', ['weekly']], ['prizeType', ['first', 'second', 'third']], ['playoffsType', ['playoffs']], ['loserType', ['loser']]]) {
+      s[type] = g(type);
+      for (const n of fields) s[n] = s[type] === 'percent' ? whole(g(n)) : parseMoney(g(n));
+    }
+    if (Object.values(s).includes(null)) return { problem: 'Use dollar amounts like 25 or 12.50, and whole percents up to 100.' };
+    if (s.prizeType === 'percent' && s.first + s.second + s.third > 100) return { problem: 'The season percents add up to more than 100.' };
     return { s };
   }
 
@@ -141,13 +153,14 @@ export async function renderMoney(v, c) {
     return `<section class="mo-card"><h3>Season prizes</h3>
       ${p.table.slice(0, 5).map(r => `<p class="mo-line"><span class="muted">${r.rank}.</span> <span>${esc(nameOf(r.uid))} <span class="muted small">${r.total} right${r.avgMiss != null ? `, average Monday miss ${r.avgMiss.toFixed(2)}` : ''}</span> ${p.shares[r.uid] ? `<b>${fmtMoney(p.shares[r.uid])}</b>` : ''}</span></p>`).join('')}
       ${missing.length ? `<p class="mo-warn small">Not counted, because no result is saved: week ${missing.join(', ')}.</p>` : ''}
-      ${d.settings.prizeType === 'percent' ? `<p class="muted small">Based on ${fmtMoney(d.pot.in)} paid in, minus ${fmtMoney(sumShares(d.results))} in weekly prizes.</p>` : ''}
+      ${d.settings.prizeType === 'percent' ? `<p class="muted small">Based on ${fmtMoney(d.pot.in)} paid in, minus ${fmtMoney(sumShares(d.results))} in weekly prizes${p.held ? ` and ${fmtMoney(p.held)} held for the playoffs and loser pool` : ''}.</p>` : ''}
       <button type="button" class="${end ? '' : 'primary'}" id="moSeasonSave">${end ? 'Save season prizes again' : 'Save season prizes'}</button><p class="errmsg" hidden></p></section>`;
   }
   function seasonPlan() {
     const table = seasonTable(d.results, new Set(actives().map(u => u.uid)));
-    const prizes = seasonPrizes(d.settings, d.pot.in - sumShares(d.results));
-    return { table, prizes, shares: seasonShares(prizes, table) };
+    const h = heldMoney(d.settings, count), held = h.playoffs + h.loser;
+    const prizes = seasonPrizes(d.settings, d.pot.in - sumShares(d.results) - held, count);
+    return { table, held, prizes, shares: seasonShares(prizes, table) };
   }
 
   function peopleHtml() {
@@ -181,8 +194,10 @@ export async function renderMoney(v, c) {
       if (problem) { sum.className = 'small mo-bad'; sum.textContent = problem; return; }
       const n = actives().length, t = planTotals(s, n);
       sum.className = `small ${t.spare < 0 ? 'mo-warn' : 'muted'}`;
-      sum.textContent = `With ${n} ${n === 1 ? 'player' : 'players'}: ${fmtMoney(t.income)} in fees, ${fmtMoney(t.weekly)} in weekly prizes over ${WEEKS} weeks, season prizes ${t.prizes.map(fmtMoney).join(' / ')}. `
-        + (t.spare < 0 ? `The prizes are ${fmtMoney(-t.spare)} more than the fees.` : t.spare ? `${fmtMoney(t.spare)} is left over.` : 'It adds up exactly.');
+      sum.textContent = `With ${n} ${n === 1 ? 'player' : 'players'}: ${fmtMoney(t.income)} in fees (${fmtMoney(Math.round(weekCredit(s)))} a week each). The weekly winner gets ${fmtMoney(t.week)}, ${fmtMoney(t.weekly)} over ${WEEKS} weeks. `
+        + (t.held.playoffs || t.held.loser ? `Held: ${fmtMoney(t.held.playoffs)} for the playoffs, ${fmtMoney(t.held.loser)} for the loser pool. ` : '')
+        + `Season prizes: ${t.prizes.map(fmtMoney).join(' / ')}. `
+        + (t.spare < 0 ? `That's ${fmtMoney(-t.spare)} more than the fees bring in.` : t.spare ? `${fmtMoney(t.spare)} is left over.` : 'It adds up exactly.');
     };
     f.oninput = () => { err.hidden = true; show(); }; show();
     f.onsubmit = ev => {
@@ -217,7 +232,7 @@ export async function renderMoney(v, c) {
       const out = log.querySelector('div');
       try {
         const lines = [
-          ...(await loadMoneyLog(season)).map(m => ({ at: m.at, by: m.by, text: m.action === 'settings' ? `set the fee to ${fmtMoney(m.settings.fee)} ${m.settings.feeType === 'week' ? 'a week' : 'for the season'}, weekly prize ${fmtMoney(m.settings.weekly)}, season prizes ${[m.settings.first, m.settings.second, m.settings.third].map(x => (m.settings.prizeType === 'percent' ? `${x}%` : fmtMoney(x))).join(' / ')}`
+          ...(await loadMoneyLog(season)).map(m => ({ at: m.at, by: m.by, text: m.action === 'settings' ? `set the fee to ${fmtMoney(m.settings.fee)} ${m.settings.feeType === 'week' ? 'a week' : 'for the season'}, weekly prize ${how(m.settings.weeklyType, m.settings.weekly)}, season prizes ${[m.settings.first, m.settings.second, m.settings.third].map(x => how(m.settings.prizeType, x)).join(' / ')}${m.settings.playoffs ? `, held for the playoffs ${how(m.settings.playoffsType, m.settings.playoffs)}` : ''}${m.settings.loser ? `, held for the loser pool ${how(m.settings.loserType, m.settings.loser)}` : ''}`
             : `saved ${m.rid.endsWith('season') ? 'the season prizes' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
           ...d.ledger.map(e => ({ at: e.at, by: e.by, text: `${e.undoes ? 'undid: ' : 'recorded: '}${TYPE[e.type].toLowerCase()} ${fmtMoney(Math.abs(e.amount))}${e.type === 'adjust' ? (e.amount < 0 ? ' less' : ' more') : ''} for ${nameOf(e.uid)}${e.note ? ` (${e.note})` : ''}` })),
         ].sort((a, b) => b.at.toMillis() - a.at.toMillis());
@@ -246,7 +261,7 @@ export async function renderMoney(v, c) {
     if (!weekPanel.week) return put(`<p class="muted">Week ${c.week} was never opened for picks.</p>`);
     if (weekPanel.waiting) return put('<p class="muted">Some games are still open for picks. The result is ready once every game is final.</p>');
     // A week saved before keeps its prize, even if the weekly prize has changed since.
-    const r = weekResult({ ...weekPanel, active: actives().map(u => u.uid), prize: saved ? saved.prize : d.settings.weekly });
+    const r = weekResult({ ...weekPanel, active: actives().map(u => u.uid), prize: saved ? saved.prize : weeklyPrize(d.settings, count) });
     if (!r.final) return put('<p class="muted">Not every game is final yet. Press Refresh when they are.</p>');
     const same = saved && JSON.stringify(Object.entries(saved.shares).sort()) === JSON.stringify(Object.entries(r.shares).sort())
       && Object.keys(r.players).every(u => saved.players[u]?.correct === r.players[u].correct && (saved.players[u]?.miss ?? null) === r.players[u].miss);

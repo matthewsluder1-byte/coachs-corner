@@ -69,6 +69,13 @@ test('plan: every change needs a truthful log line', async () => {
   await assertFails(setPlan('boss', plan, { noLog: true }));
   await assertFails(setPlan('boss', plan, { logged: { ...plan, fee: 1 } }));
 });
+test('plan: payouts can be a set amount, for each player, or a percent, with money held for the playoffs and loser pool', async () => {
+  const full = { ...plan, weeklyType: 'percent', weekly: 70, playoffsType: 'player', playoffs: 2000, loserType: 'fixed', loser: 5000, prizeType: 'player' };
+  await assertSucceeds(setPlan('boss', full));
+  await assertSucceeds(setPlan('boss', plan));                         // the older form still saves
+  await assertFails(setPlan('p1', full));
+  for (const bad of [{ weekly: 101 }, { weeklyType: 'share' }, { playoffs: -1 }, { loserType: 'percent' }, { loser: 1.5 }, { playoffsType: 3 }]) await assertFails(setPlan('boss', { ...full, ...bad }));
+});
 test('plan: only sensible values', async () => {
   for (const bad of [{ fee: -1 }, { fee: 10.5 }, { fee: '100' }, { feeType: 'daily' }, { prizeType: 'lottery' }, { prizeType: 'percent', first: 60, second: 30, third: 20 }]) await assertFails(setPlan('boss', { ...plan, ...bad }));
   await assertFails(setPlan('boss', { ...plan, extra: 1 }));

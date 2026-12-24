@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtMoney, parseMoney, split, planTotals, seasonTable, seasonShares, seasonPrizes, balance } from '../../js/money.js';
+import { fmtMoney, parseMoney, split, planTotals, seasonTable, seasonShares, seasonPrizes, weeklyPrize, heldMoney, balance } from '../../js/money.js';
 
 const S = { feeType: 'season', fee: 10000, weekly: 5000, prizeType: 'fixed', first: 60000, second: 30000, third: 10000 };
 const wk = (week, players, shares = {}) => ({ week, players: Object.fromEntries(Object.entries(players).map(([u, [correct, miss]]) => [u, { correct, miss }])), shares });
@@ -15,11 +15,26 @@ test('split always adds up', () => {
   assert.deepEqual(split(5000, ['a']), { a: 5000 });
 });
 test('plan: fees against prizes, once a season or weekly, fixed or percent', () => {
-  assert.deepEqual(planTotals(S, 20), { income: 200000, weekly: 90000, left: 110000, prizes: [60000, 30000, 10000], spare: 10000 });
+  assert.deepEqual(planTotals(S, 20), { income: 200000, week: 5000, weekly: 90000, held: { playoffs: 0, loser: 0 }, left: 110000, prizes: [60000, 30000, 10000], spare: 10000 });
   assert.equal(planTotals(S, 10).spare, -90000);
   const p = planTotals({ ...S, feeType: 'week', fee: 500, prizeType: 'percent', first: 60, second: 30, third: 10 }, 20);
   assert.deepEqual([p.income, p.prizes, p.spare], [180000, [54000, 27000, 9000], 0]);
   assert.deepEqual(seasonPrizes({ ...S, prizeType: 'percent', first: 60, second: 30, third: 10 }, -500), [0, 0, 0]);
+});
+test('weekly prize follows the number of players: per player or percent of the week\'s credits', () => {
+  const s = { ...S, fee: 18000 };                                       // $180 a season = $10 a week
+  assert.deepEqual([10, 40].map(n => weeklyPrize({ ...s, weeklyType: 'player', weekly: 1000 }, n)), [10000, 40000]);
+  assert.deepEqual([10, 40].map(n => weeklyPrize({ ...s, weeklyType: 'percent', weekly: 70 }, n)), [7000, 28000]);
+  assert.equal(weeklyPrize({ ...s, feeType: 'week', fee: 1000, weeklyType: 'percent', weekly: 70 }, 40), 28000);
+  assert.equal(weeklyPrize(s, 40), 5000);                              // saved before the options existed: a set amount
+  assert.equal(weeklyPrize({ ...s, weeklyType: 'percent', weekly: 70 }, 0), 0);
+});
+test('money held for the playoffs and loser pool comes off before the season prizes', () => {
+  const s = { ...S, fee: 18000, weeklyType: 'percent', weekly: 70, playoffsType: 'percent', playoffs: 10, loserType: 'player', loser: 900, prizeType: 'percent', first: 60, second: 30, third: 10 };
+  assert.deepEqual(heldMoney(s, 40), { playoffs: 72000, loser: 36000 });
+  assert.deepEqual(planTotals(s, 40), { income: 720000, week: 28000, weekly: 504000, held: { playoffs: 72000, loser: 36000 }, left: 108000, prizes: [64800, 32400, 10800], spare: 0 });
+  assert.deepEqual(seasonPrizes({ ...s, prizeType: 'player', first: 500, second: 200, third: 0 }, 0, 40), [20000, 8000, 0]);
+  assert.equal(planTotals({ ...s, weeklyType: 'player', weekly: 1000 }, 40).spare, -108000);   // everything already went to the weekly winners
 });
 test('season table: most correct, then lowest average miss, no guesses last', () => {
   const t = seasonTable([wk(1, { a: [10, 5], b: [10, 2], c: [9, 0], d: [10, null] }), wk(2, { a: [5, 5], b: [5, 4], c: [9, 1], d: [5, null] })]);
