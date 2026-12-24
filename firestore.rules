@@ -16,6 +16,7 @@ rules_version = '2';
 //   info/invite       { code }                           managers only; checked here when someone joins
 //   info/roster       { names: {uid: name} }             active members (one read gives every player's name)
 //
+//   A playoff round is a "week" too: {season}-P1 to {season}-P4, with one group, so all its games lock together.
 //   weeks/{season-week}   { season, week, games: [...], groups: {groupId: {lockAt, games: [gameIds], label}},
 //                           tiebreakGameId, tiebreakGroup, ... }        written by manager/admin ("open the week")
 //   weeks/{wid}/entries/{uid_groupId}
@@ -48,8 +49,9 @@ rules_version = '2';
 //                         entry, and by exactly its amount.
 //   results/{rid}     { season, week, players: {uid: {correct, miss}}, winners, total, prize, shares: {uid: cents}, by, at, log }
 //                         rid = {season-week}, saved by a manager after the week locks, or {season}-season for the
-//                         season prizes, or {season}-loser for the loser pool (total = the week it ended, which must have
-//                         locked). Members read. The numbers come from the manager's page: rules can't add up scores.
+//                         season prizes, {season}-playoffs once the Super Bowl has locked, or {season}-loser for the loser
+//                         pool (total = the week it ended, which must have locked). Members read. The numbers come from the
+//                         manager's page: rules can't add up scores.
 //   moneylog/{id}     { action: settings|result, season, by, at, settings | rid + shares }   add-only; managers read
 //                         Every change to money/ and results/ needs one that says the same thing, in the same save.
 //
@@ -430,6 +432,7 @@ service cloud.firestore {
           && r().season is int && r().players is map && r().winners is list && r().shares is map && cents(r().prize)
           && (rid == string(r().season) + '-season'
               || (rid == string(r().season) + '-loser' && r().total is int && loserLocked(r().total))
+              || (rid == string(r().season) + '-playoffs' && lockedWeek(string(r().season) + '-P4'))
               || (rid.matches('^' + string(r().season) + '-[0-9][0-9]$') && lockedWeek(rid)))
           && logLine(r().log).at == request.time
           && logLine(r().log).action == 'result'

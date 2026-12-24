@@ -8,7 +8,7 @@
 //   after the weekly prizes and the held money. Plans saved before these options have no types: those are 'fixed'.
 // ledger:   [{ uid, type, amount }]  payment = player paid in; payout = prize money handed over;
 //           adjust = changes what someone owes (minus = owes less). An undo is the same entry with the sign turned round.
-// results:  [{ week: 1-18 | 'season' | 'loser', players: { uid: { correct, miss } }, winners: [uid], prize, shares: { uid: cents } }]
+// results:  [{ week: 1-18 | 'season' | 'playoffs' | 'loser', players: { uid: { correct, miss } }, winners: [uid], prize, shares: { uid: cents } }]
 export const WEEKS = 18;
 
 export const fmtMoney = c => {
@@ -62,7 +62,7 @@ export const seasonPrizes = (s, left, players = 0) => [s.first, s.second, s.thir
 export function seasonTable(results, only = null) {
   const by = {};
   for (const r of results) {
-    if (typeof r.week !== 'number') continue;   // the season prizes and the loser pool
+    if (typeof r.week !== 'number') continue;   // the season prizes, the playoffs and the loser pool
     for (const [uid, p] of Object.entries(r.players)) {
       if (only && !only.has(uid)) continue;
       const o = (by[uid] ||= { uid, total: 0, sum: 0, n: 0 });

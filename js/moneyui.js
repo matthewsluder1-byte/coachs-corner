@@ -5,7 +5,9 @@
 import { getDocs, friendly } from './fb.js';
 import { lcol } from './league.js';
 import { loadWeek, loadRoster, revealSafe, weekId } from './picks.js';
-import { fetchScoreboard } from './espn.js';
+import { fetchScoreboard, fetchWeek } from './espn.js';
+import { ROUNDS, isRound, sayWeek } from './weeks.js';
+import { playoffResult } from './playoffs.js';
 import { weekResult } from './results.js';
 import { copy } from './members.js';
 import { syncLoser, loserNow } from './loserui.js';
@@ -28,7 +30,7 @@ export async function renderMoney(v, c) {
   const { me } = c, manager = me.role === 'manager' || me.role === 'admin';
   const season = chosen ?? c.season;
   // Weekly fees due so far: one per week, up to the week being played.
-  const weeksDue = season < c.season ? WEEKS : season > c.season ? 0 : c.seasonType === 3 ? WEEKS : c.seasonType === 2 ? Math.min(c.currentWeek, WEEKS) : 0;
+  const weeksDue = season < c.season ? WEEKS : season > c.season ? 0 : c.seasonType >= 3 ? WEEKS : c.seasonType === 2 ? Math.min(c.currentWeek, WEEKS) : 0;
   let d, users = [], names = {}, count = 0, weekPanel = null, flash = '';
 
   async function load() {
@@ -60,7 +62,7 @@ export async function renderMoney(v, c) {
       ${flash ? `<p class="okmsg" role="status">${esc(flash)}</p>` : ''}
       ${s ? myHtml() + planHtml() : `<p class="empty">${manager ? `Set the ${season} entry fee and prizes below to get started.` : `The manager hasn't set up ${season} money yet.`}</p>`}
       ${s ? winnersHtml() : ''}
-      ${manager ? `<h2 class="mo-mgr">For managers</h2>${settingsHtml()}${s ? `${season === c.season ? `<section class="mo-card" id="moWeek"></section><section class="mo-card" id="moLoser"></section>` : ''}${seasonHtml()}${peopleHtml()}` : ''}
+      ${manager ? `<h2 class="mo-mgr">For managers</h2>${settingsHtml()}${s ? `${season === c.season ? `<section class="mo-card" id="moWeek"></section><section class="mo-card" id="moLoser"></section>${c.seasonType >= 3 ? '<section class="mo-card" id="moPlayoffs"></section>' : ''}` : ''}${seasonHtml()}${peopleHtml()}` : ''}
         <details class="mo-card" id="moLog"><summary>Log of money changes</summary><div class="muted small">Loading…</div></details>` : ''}`;
     box.querySelector('#moSeason').onchange = e => { chosen = +e.target.value === c.season ? null : +e.target.value; renderMoney(v, c); };
     box.querySelector('#moRefresh').onclick = e => { e.target.disabled = true; weekPanel = null; reload(); };
@@ -101,9 +103,11 @@ export async function renderMoney(v, c) {
   function winnersHtml() {
     const end = seasonDoc(), weeks = d.results.filter(r => typeof r.week === 'number').reverse();
     const lose = d.results.find(r => r.week === 'loser');
-    if (!weeks.length && !end && !lose) return '';
+    const po = d.results.find(r => r.week === 'playoffs');
+    if (!weeks.length && !end && !lose && !po) return '';
     const who = r => Object.entries(r.shares).sort((a, b) => b[1] - a[1]).map(([u, x]) => `${esc(nameOf(u))} <b>${fmtMoney(x)}</b>`).join(', ');
     return `<section class="mo-card"><h3>Winners</h3>
+      ${po ? `<p><b>Playoffs:</b> ${who(po) || po.winners.map(u => esc(nameOf(u))).join(', ') || 'No winner'}</p>` : ''}
       ${lose ? `<p><b>Loser pool:</b> ${who(lose) || lose.winners.map(u => esc(nameOf(u))).join(', ')}</p>` : ''}
       ${end ? `<p><b>Season:</b> ${who(end) || 'no prizes'}</p>` : ''}
       ${weeks.map(r => `<p class="mo-line"><span class="muted">Week ${r.week}</span> <span>${who(r) || r.winners.map(u => esc(nameOf(u))).join(', ') || 'No winner'}</span></p>`).join('')}</section>`;
@@ -215,6 +219,8 @@ export async function renderMoney(v, c) {
     if (wk) drawWeek(wk);
     const lo = box.querySelector('#moLoser');
     if (lo) drawLoser(lo);
+    const po = box.querySelector('#moPlayoffs');
+    if (po) drawPlayoffs(po);
 
     const sv = box.querySelector('#moSeasonSave');
     if (sv) sv.onclick = () => {
@@ -239,7 +245,7 @@ export async function renderMoney(v, c) {
       try {
         const lines = [
           ...(await loadMoneyLog(season)).map(m => ({ at: m.at, by: m.by, text: m.action === 'settings' ? `set the fee to ${fmtMoney(m.settings.fee)} ${m.settings.feeType === 'week' ? 'a week' : 'for the season'}, weekly prize ${how(m.settings.weeklyType, m.settings.weekly)}, season prizes ${[m.settings.first, m.settings.second, m.settings.third].map(x => how(m.settings.prizeType, x)).join(' / ')}${m.settings.playoffs ? `, held for the playoffs ${how(m.settings.playoffsType, m.settings.playoffs)}` : ''}${m.settings.loser ? `, held for the loser pool ${how(m.settings.loserType, m.settings.loser)}` : ''}`
-            : `saved ${m.rid.endsWith('season') ? 'the season prizes' : m.rid.endsWith('loser') ? 'the loser pool winner' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
+            : `saved ${m.rid.endsWith('season') ? 'the season prizes' : m.rid.endsWith('playoffs') ? 'the playoff winner' : m.rid.endsWith('loser') ? 'the loser pool winner' : `week ${+m.rid.slice(5)}`}: ${Object.entries(m.shares).map(([u, x]) => `${nameOf(u)} ${fmtMoney(x)}`).join(', ') || 'no prize'}` })),
           ...d.ledger.map(e => ({ at: e.at, by: e.by, text: `${e.undoes ? 'undid: ' : 'recorded: '}${TYPE[e.type].toLowerCase()} ${fmtMoney(Math.abs(e.amount))}${e.type === 'adjust' ? (e.amount < 0 ? ' less' : ' more') : ''} for ${nameOf(e.uid)}${e.note ? ` (${e.note})` : ''}` })),
         ].sort((a, b) => b.at.toMillis() - a.at.toMillis());
         out.innerHTML = lines.map(l => `<p class="small"><span class="muted">${esc(day(l.at))}</span> · <b>${esc(nameOf(l.by))}</b> ${esc(l.text)}</p>`).join('') || 'Nothing yet.';
@@ -249,8 +255,10 @@ export async function renderMoney(v, c) {
 
   /** The chosen week's result: worked out from the picks and final scores, then saved by the manager. */
   async function drawWeek(el) {
+    const weeksSaved = d.results.map(r => r.week).filter(w => typeof w === 'number');
+    if (isRound(c.week)) { el.innerHTML = `<h3>Week results</h3><p class="muted">Choose a week at the top of the page to save its result. Saved so far: ${weeksSaved.length ? `week ${weeksSaved.join(', ')}` : 'none'}.</p>`; return; }
     const saved = d.results.find(r => r.week === c.week);
-    const doneWeeks = d.results.map(r => r.week).filter(w => typeof w === 'number');
+    const doneWeeks = weeksSaved;
     const head = `<h3>Week ${c.week} result</h3>`;
     const foot = `<p class="muted small">Choose another week at the top of the page. Saved so far: ${doneWeeks.length ? `week ${doneWeeks.join(', ')}` : 'none'}.</p>`;
     const put = html => { if (el.isConnected) el.innerHTML = head + html + foot; };
@@ -296,6 +304,36 @@ export async function renderMoney(v, c) {
       ${same ? '<p class="okmsg">Saved ✓</p>' : `${saved ? `<p class="mo-warn small">This differs from what was saved: ${names1(saved.winners)}.</p>` : ''}<button type="button" class="primary" id="moLoserSave">${saved ? 'Save it again' : 'Save the winner'}</button><p class="errmsg" hidden></p>`}${see}`);
     const b = el.querySelector('#moLoserSave');
     if (b) b.onclick = () => run(b, b.nextElementSibling, () => saveResult(season, me.uid, `${season}-loser`, r), 'Loser pool winner saved.');
+  }
+  /** The playoffs: who leads, then the winner, saved by the manager. Only 1st is paid. */
+  async function drawPlayoffs(el) {
+    const put = html => { if (el.isConnected) el.innerHTML = `<h3>Playoffs</h3>${html}`; };
+    const saved = d.results.find(r => r.week === 'playoffs'), names1 = l => l.map(u => esc(nameOf(u))).join(' and ');
+    put('<p class="muted">Checking the scores…</p>');
+    let all;
+    try {
+      all = await Promise.all(ROUNDS.map(async ({ key }) => {
+        const week = await loadWeek(season, key), [gid, g] = week ? Object.entries(week.groups)[0] : [];
+        if (!week || g.lockAtMs > Date.now()) return { key, week };
+        const [entries, board] = await Promise.all([revealSafe(season, key, gid, g.lockAtMs), fetchWeek(season, key)]);
+        return { key, week, entries, events: new Map(board.events.map(e => [String(e.id), e])) };
+      }));
+    } catch (e) { return put(`<p class="errmsg">${esc(friendly(e))}</p>`); }
+    const rounds = all.filter(r => r.entries), held = heldMoney(d.settings, count).playoffs;
+    if (!rounds.length) return put(`<p class="muted">No round has locked yet. ${fmtMoney(held)} is held for the winner.</p>`);
+    // Saved before: it keeps its prize, even if the held money has changed since.
+    const r = playoffResult({ rounds, active: actives().map(u => u.uid), prize: saved ? saved.prize : held });
+    const top = Object.entries(r.players).sort((a, b) => b[1].correct - a[1].correct || (a[1].miss ?? 999) - (b[1].miss ?? 999)).slice(0, 5)
+      .map(([u, p]) => `<p class="mo-line"><span>${esc(nameOf(u))}</span> <span class="muted small">${p.correct} right${p.miss != null ? `, ${p.miss} off the Super Bowl total` : ''}</span></p>`).join('');
+    if (!r.final) {
+      const closed = all.filter(x => !x.week).map(x => sayWeek(x.key));
+      return put(`<p>${fmtMoney(held)} is held for the winner. It's settled after the Super Bowl.</p>${top}${closed.length ? `<p class="muted small">Not opened yet: ${closed.join(', ')}. The winner needs all four rounds.</p>` : ''}${saved ? `<p class="mo-warn small">${names1(saved.winners)} was saved as the winner, but the scores now say it isn't over.</p>` : ''}`);
+    }
+    const same = saved && JSON.stringify([...saved.winners].sort()) === JSON.stringify(r.winners);
+    put(`<p>${r.winners.length ? `<b>${names1(r.winners)}</b> ${r.winners.length > 1 ? 'tie and split' : 'wins'} <b>${fmtMoney(r.prize)}</b>.` : 'No winner: nobody got a game right.'} <span class="muted small">Super Bowl total: ${r.total ?? '–'}</span></p>${top}
+      ${same ? '<p class="okmsg">Saved ✓</p>' : `${saved ? `<p class="mo-warn small">This differs from what was saved: ${names1(saved.winners)}.</p>` : ''}<button type="button" class="primary" id="moPlayoffsSave">${saved ? 'Save it again' : 'Save the winner'}</button><p class="errmsg" hidden></p>`}`);
+    const b = el.querySelector('#moPlayoffsSave');
+    if (b) b.onclick = () => run(b, b.nextElementSibling, () => saveResult(season, me.uid, `${season}-playoffs`, { week: 'playoffs', ...pick(r) }), 'Playoff winner saved.');
   }
   const pick = ({ players, winners, total, prize, shares }) => ({ players, winners, total, prize, shares });
 

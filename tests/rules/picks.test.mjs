@@ -182,3 +182,26 @@ test('roster: you can change your own name, not anyone else\'s', async () => {
 test('roster: the manager can update any name', async () => {
   await assertSucceeds(updateDoc(doc(as('mgr'), 'leagues/L1/info/roster'), { 'names.p2': 'Player Two Jr' }));
 });
+
+// ---------- playoff rounds ----------
+test('playoffs: a round locks as one, hides picks until then, and only the Super Bowl takes a total', async () => {
+  const open = (wid, lockAt, tb) => env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'leagues/L1/weeks', wid), {
+    season: 2027, week: wid.slice(5), seasonType: 3, games: [], groups: { r: { lockAt, games: ['x1', 'x2'], label: 'Round' } }, tiebreakGameId: tb ? 'x1' : null, tiebreakGroup: tb ? 'r' : null }));
+  await open('2027-P1', PAST, false); await open('2027-P2', OPEN, false); await open('2027-P4', OPEN, true);
+  const put = (uid, wid, lockAt, tiebreak = null, picks = { x1: 'KC', x2: 'BUF' }) => {
+    const db = as(uid), b = writeBatch(db);
+    b.set(doc(db, 'leagues/L1/weeks', wid, 'entries', uid + '_r'), { uid, group: 'r', lockAt, picks, tiebreak, updatedAt: serverTimestamp() });
+    b.set(doc(db, 'leagues/L1/weeks', wid, 'status', uid + '_r'), { uid, group: 'r', games: Object.keys(picks), tiebreak: tiebreak != null, updatedAt: serverTimestamp() });
+    return b.commit();
+  };
+  await assertFails(put('p1', '2027-P1', PAST));                         // the first game has kicked off: the later games are closed too
+  await assertFails(put('p1', '2027-P1', OPEN));                         // and claiming a later lock doesn't help
+  await assertFails(put('p1', '2027-P1', PAST, null, { x2: 'BUF' }));
+  await assertSucceeds(put('p1', '2027-P2', OPEN));
+  await assertFails(put('p1', '2027-P2', OPEN, 44));
+  await assertSucceeds(put('p1', '2027-P4', OPEN, 44, { x1: 'KC' }));
+  await assertFails(put('pend', '2027-P2', OPEN));
+  await assertSucceeds(getDoc(doc(as('p1'), 'leagues/L1/weeks/2027-P2/entries/p1_r')));
+  await assertFails(getDoc(doc(as('p2'), 'leagues/L1/weeks/2027-P2/entries/p1_r')));
+  await assertFails(getDoc(doc(as('mgr'), 'leagues/L1/weeks/2027-P2/entries/p1_r')));
+});

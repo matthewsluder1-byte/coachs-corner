@@ -75,7 +75,7 @@ export function scorePlayers(weekData, eventsById, nowMs = Date.now()) {
     const cells = games.map(g => {
       const v = picks[g.id] ?? NONE;
       const res = results[g.id];
-      const locked = nowMs >= lockTime(g);
+      const locked = nowMs >= (g.lockAtMs ?? lockTime(g));   // a playoff game locks with its round
       let st;
       if (res) st = v === HIDDEN ? 'unknown' : v === res ? 'win' : 'loss';
       else if (isTeam(v)) st = 'open';

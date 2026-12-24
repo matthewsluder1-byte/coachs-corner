@@ -1,12 +1,16 @@
 // What the page is showing right now, shared by the shell (app.js) and the Live, League and Season pages (pages.js).
 export const S = {
   me: null, connected: false,                    // connected: the server has confirmed who this is
-  season: null, seasonType: null, currentWeek: null, week: null, tab: 'pick', timer: null,
+  season: null, seasonType: null,
+  currentWeek: null, nowWeek: null,              // the week being played (18 once the playoffs start), and the week or playoff round
+  week: null,                                    // the one being shown: 1 to 18, or 'P1' to 'P4' (weeks.js)
+  tab: 'pick', timer: null,
   board: null, feedError: null,
   // Replay mode (?replay=<week>): a finished week played back at a chosen moment.
   replay: null,                                  // { at: ms, real: final board, realWeek }
   pools: new Map(), roster: null, rosterAt: 0,   // what's been read from the league: week -> { week, mine, reveals }
   weekData: null, poolState: '', poolErr: '',    // this week's picks; poolState: '' | 'loading' | 'closed' (not opened yet)
+  po: null, roundBoards: {},                     // the playoffs so far (playoffs.js), and the scores of rounds that aren't showing
   odds: null, oddsKey: '',
   hist: null, histKey: '', histCache: new Map(), histRun: 0,   // win-% over time
   results: null, resultsAt: 0, curBoard: null,

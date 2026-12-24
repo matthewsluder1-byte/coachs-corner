@@ -18,6 +18,7 @@ import { logo, logoOnColor, teamStyle } from './look.js';
 import { gameResult } from './scoring.js';
 import { todo } from './moment.js';
 import { loserCard, needsPick } from './loserview.js';
+import { ROUNDS, isRound, theWeek, sayWeek } from './weeks.js';
 
 export const TICK = '<svg class="tick" viewBox="0 0 15 12" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1.5 6.2l4 4L13.5 1.6"/></svg>';
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -25,6 +26,8 @@ export const clockTime = ms => {
   const d = new Date(ms);
   return d.getHours() === 12 && !d.getMinutes() ? 'noon' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
 };
+/** The day of a lock, with the date once "Sunday" could mean another one (the Super Bowl opens two weeks ahead). */
+export const lockDay = (ms, now = Date.now()) => new Date(ms).toLocaleDateString([], ms - now > 6 * 864e5 ? { weekday: 'long', month: 'short', day: 'numeric' } : { weekday: 'long' });
 export const dayName = ms => new Date(ms).toLocaleDateString([], { weekday: 'long' });
 const upper = s => s[0].toUpperCase() + s.slice(1);
 const ord = n => ['1st', '2nd', '3rd', '4th'][n - 1] || (n === 5 ? 'OT' : `${n - 4}OT`);
@@ -96,7 +99,16 @@ export function pickHtml(m) {
     if (days.at(-1)?.d !== d) days.push({ d, games: [] });
     days.at(-1).games.push(g);
   }
-  return `${mgrNoticeHtml(m)}${copyHtml(m)}${m.loser ? loserCard(m.loser) : ''}${days.map(({ d, games: list }) => dayHtml(m, d, list)).join('')}<div class="pad"></div>`;
+  return `${mgrNoticeHtml(m)}${copyHtml(m)}${m.loser ? loserCard(m.loser) : ''}${roundHtml(m)}${days.map(({ d, games: list }) => dayHtml(m, d, list)).join('')}<div class="pad"></div>`;
+}
+
+/** What a playoff round is, above its games. */
+function roundHtml(m) {
+  if (!isRound(m.weekNo)) return '';
+  const i = ROUNDS.findIndex(r => r.key === m.weekNo), at = Object.values(m.week.groups)[0].lockAtMs, sb = m.weekNo === 'P4';
+  const lock = `${sb ? 'Your pick locks' : 'They all lock'} at ${sb ? 'kickoff' : 'the first kickoff'}, ${lockDay(at, m.now)} at ${clockTime(at)}.`;
+  return `<section id="round"><div class="day"><h2>Playoffs</h2><span>Round ${i + 1} of 4</span></div>
+    <p class="lp-say">${m.now >= at ? '' : `${sb ? 'Pick the winner and guess the total points, which break ties.' : 'Pick every game.'} ${lock} `}Every game counts the same, and most right over all four rounds wins.</p></section>`;
 }
 
 function dayHtml(m, d, list) {
@@ -110,7 +122,7 @@ function dayHtml(m, d, list) {
   const head = over ? `${right} of ${list.length} right` : locked ? 'Locked' : each ? 'Each locks at kickoff' : `Locks ${main}`;
   const slots = [];
   for (const g of list) { if (slots.at(-1)?.t !== g.kickoff) slots.push({ t: g.kickoff, games: [] }); slots.at(-1).games.push(g); }
-  return `<section class="dayset" id="day-${esc(list[0].id)}"><div class="day"><h2>${esc(d)}</h2><span>${esc(head)}</span></div>${slots.map(s => {
+  return `<section class="dayset" id="day-${esc(list[0].id)}"><div class="day"><h2>${esc(isRound(m.weekNo) ? lockDay(Date.parse(list[0].kickoff), m.now) : d)}</h2><span>${esc(head)}</span></div>${slots.map(s => {
     const g = s.games[0], w = lockWords(m, g, d);
     const own = locked || each || w === main ? '' : isLocked(m, g.group) ? 'Locked' : atKick(g) ? 'Locks at kickoff' : `Locks ${w}`;
     const band = slots.length > 1 || own ? `<div class="slot"><b>${esc(upper(clockTime(Date.parse(s.t))))}</b><span>${esc(own)}</span></div>` : '';
@@ -148,11 +160,12 @@ export function lockText(next, now) {
   const min = Math.max(1, Math.ceil((next - now) / 60e3));
   if (min <= 60) return `Locks in ${min} min`;
   if (min < 24 * 60) return `Next lock in ${Math.floor(min / 60)} hr${min % 60 ? ` ${min % 60} min` : ''}`;
-  return `Next lock is ${dayName(next)} at ${clockTime(next)}`;
+  return `Next lock is ${lockDay(next, now)} at ${clockTime(next)}`;
 }
 const pairLogos = g => img(logo(g.away)) + img(logo(g.home));
 const pairName = g => `${nameOf(g, 'away')} at ${nameOf(g, 'home')}`;
 
+const saved = m => (m.week.tiebreakGroup ? 'Your picks and tiebreaker are saved.' : 'Your picks are saved.');
 export function barHtml(m, { allIn = false } = {}) {
   if (!m.week) return '';
   const t = todo(m.week, m.entry, m.now), lp = needsPick(m.loser), next = lp ? Math.min(t.next ?? Infinity, m.loser.lockAtMs) : t.next, soon = next != null && next - m.now <= LAST_HOUR ? lockText(next, m.now) : '';
@@ -162,7 +175,7 @@ export function barHtml(m, { allIn = false } = {}) {
   }
   if (lp) return `<div class="fbar" id="pickbar"><b class="heavy">Loser pick left</b>${soon ? `<span class="soon num">${soon}</span>` : ''}<button type="button" class="act" data-go="loser">Choose</button></div>`;
   if (t.tb) return `<div class="fbar" id="pickbar"><b class="heavy">Tiebreaker left</b>${soon ? `<span class="soon num">${soon}</span>` : ''}<button type="button" class="act" data-go="tb">Enter it</button></div>`;
-  return allIn ? `<div class="fbar" id="pickbar"><b class="heavy">All in</b><span>Your picks and tiebreaker are saved.</span></div>` : '';
+  return allIn ? `<div class="fbar" id="pickbar"><b class="heavy">All in</b><span>${saved(m)}</span></div>` : '';
 }
 
 export function panelHtml(m) {
@@ -170,9 +183,9 @@ export function panelHtml(m) {
   const t = todo(m.week, m.entry, m.now), games = sorted(m.week), locked = games.every(g => isLocked(m, g.group));
   const unsaved = Object.values(m.save || {}), n = t.missing.length, lp = needsPick(m.loser), next = lp ? Math.min(t.next ?? Infinity, m.loser.lockAtMs) : t.next;
   const done = games.filter(g => gameResult(m.events.get(g.id))), right = done.filter(g => gameResult(m.events.get(g.id)) === m.entry(g.group).picks[g.id]).length;
-  const head = locked ? (done.length ? `${right} right this week` : 'All locked') : n ? `${n} to pick` : lp ? 'Loser pick left' : t.tb ? 'Tiebreaker left' : unsaved.includes('failed') ? 'Not saved' : unsaved.includes('waiting') ? 'Not saved yet' : 'All in';
+  const head = locked ? (done.length ? `${right} right this ${isRound(m.weekNo) ? 'round' : 'week'}` : 'All locked') : n ? `${n} to pick` : lp ? 'Loser pick left' : t.tb ? 'Tiebreaker left' : unsaved.includes('failed') ? 'Not saved' : unsaved.includes('waiting') ? 'Not saved yet' : 'All in';
   const under = locked ? (done.length === games.length ? 'Every game is final.' : `${plural(games.length - done.length, 'game')} still to finish.`)
-    : next != null ? lockText(next, m.now) : unsaved.includes('failed') ? "Your last change didn't save." : unsaved.includes('waiting') ? "Keep this page open; it saves when you're back online." : unsaved.length ? 'Saving…' : 'Your picks and tiebreaker are saved.';
+    : next != null ? lockText(next, m.now) : unsaved.includes('failed') ? "Your last change didn't save." : unsaved.includes('waiting') ? "Keep this page open; it saves when you're back online." : unsaved.length ? 'Saving…' : saved(m);
   return `<div class="need"><p class="need-big num">${head}</p><p>${under}</p></div>
     ${lp ? '<button type="button" class="todo" id="todo-loser" data-go="loser"><span>Loser pool pick</span></button>' : ''}
     ${t.missing.map(g => `<button type="button" class="todo" id="todo-${esc(g.id)}" data-go="${esc(g.id)}">${pairLogos(g)}<span>${esc(pairName(g))}</span></button>`).join('')}
@@ -201,19 +214,21 @@ export function gameSheetHtml(m, id, extra = '') {
 }
 
 // ---------- a week that isn't open ----------
-const lockLine = (m, at) => (at <= m.now ? 'Already locked' : `Locks ${dayName(at)} at ${clockTime(at)}`);
+const lockLine = (m, at) => (at <= m.now ? 'Already locked' : `Locks ${lockDay(at, m.now)} at ${clockTime(at)}`);
 export function notOpenHtml(m) {
   const { manager, plan, opening, problem } = m.notOpen || {};
-  if (!manager) return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2><p>Your manager opens each week a few days before the first game.</p></section>`;
-  if (!plan) return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2><p>The list of games couldn't be loaded from ESPN, so it can't be opened right now. Try again in a minute.</p></section>`;
+  const round = isRound(m.weekNo), closed = `<h2>${theWeek(m.weekNo)} isn't open yet</h2>`;
+  if (!manager) return `<section class="msg">${closed}<p>${round ? 'Your manager opens each round once its teams and times are set.' : 'Your manager opens each week a few days before the first game.'}</p></section>`;
+  if (!plan) return `<section class="msg">${closed}<p>The list of games couldn't be loaded from ESPN, so it can't be opened right now. Try again in a minute.</p></section>`;
+  if (plan.waiting) return `<section class="msg"><h2>${theWeek(m.weekNo)} can't open yet</h2><p>${esc(plan.waiting)} Picks lock at the first kickoff, so every game has to be known first. Look again once the round before it is over.</p></section>`;
   if (plan.noTime) return `<section class="msg"><h2>Week ${m.weekNo} can't open yet</h2><p>The NFL hasn't set the kickoff time for ${plan.noTime === plan.games.length ? 'any of its games' : plural(plan.noTime, 'game')}, and picks lock by kickoff. For the last week of the season, times usually come out the Sunday night before.</p></section>`;
   const groups = Object.values(plan.groups).sort((a, b) => a.lockAtMs - b.lockAtMs), tb = plan.games.find(g => g.id === plan.tiebreakGameId);
-  return `<section class="msg"><h2>Week ${m.weekNo} isn't open yet</h2>
-    <p>Open it and everyone can pick these ${plan.games.length} games. Only managers see this.</p>
+  return `<section class="msg">${closed}
+    <p>Open it and everyone can pick ${plan.games.length === 1 ? `the ${esc(pairName(plan.games[0]))}` : `these ${plan.games.length} games`}. Only managers see this.</p>
     <ul class="msg-list">${groups.map(g => `<li><b>${esc(g.label)}</b><span>${lockLine(m, g.lockAtMs)}</span></li>`).join('')}
-      ${groups.length ? `<li><b>Loser pool</b><span>${lockLine(m, groups[0].lockAtMs)}</span></li>` : ''}
+      ${groups.length && !round ? `<li><b>Loser pool</b><span>${lockLine(m, groups[0].lockAtMs)}</span></li>` : ''}
       ${tb ? `<li><b>Tiebreaker</b><span>${esc(pairName(tb))}</span></li>` : ''}</ul>
-    ${groups.some(g => g.lockAtMs <= m.now) ? "<p>Nobody will be able to pick the games that have already locked.</p>" : ''}
-    <button type="button" class="btn dark wide" data-open-week ${opening ? 'disabled' : ''}>${opening ? 'Opening…' : `Open week ${m.weekNo}`}</button>
+    ${!groups.some(g => g.lockAtMs <= m.now) ? '' : round ? `<p>It has already locked, so nobody will be able to pick it. Everyone gets none right here, and the other rounds decide the playoffs.</p>` : '<p>Nobody will be able to pick the games that have already locked.</p>'}
+    <button type="button" class="btn dark wide" data-open-week ${opening ? 'disabled' : ''}>${opening ? 'Opening…' : `Open ${sayWeek(m.weekNo)}`}</button>
     ${problem ? `<p class="problem" role="alert">${esc(problem)}</p>` : ''}</section>`;
 }

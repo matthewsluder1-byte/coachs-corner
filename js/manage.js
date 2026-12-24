@@ -13,6 +13,7 @@ import { nick, usedBefore } from './loserview.js';
 import { esc, morph, openSheet, toast } from './ui.js';
 import { S } from './state.js';
 import { plural } from './pickview.js';
+import { theWeek } from './weeks.js';
 import { weekHtml, setGamesHtml, waitHtml, problemHtml } from './manageview.js';
 
 const readMembers = () => getDocs(lcol('members')).then(s => s.docs.map(d => ({ uid: d.id, ...d.data() })));
@@ -31,7 +32,7 @@ async function renderWeek(box, c, usersPromise) {
   const load = async fresh => {
     [users, week, status, audit] = await Promise.all([fresh ? readMembers() : usersPromise, loadWeek(c.season, c.week), loadStatus(c.season, c.week), loadAudit(c.season, c.week), syncLoser().catch(e => console.warn('loser pool', e))]);
   };
-  const fail = e => { if (box.isConnected) box.innerHTML = problemHtml(`Week ${c.week} didn't load`, friendly(e)); };
+  const fail = e => { if (box.isConnected) box.innerHTML = problemHtml(`${theWeek(c.week)} didn't load`, friendly(e)); };
   const reload = async () => { try { await load(true); draw(); } catch (e) { toast({ id: 'manage', text: friendly(e), ms: 6000 }); } };
   const nameOf = uid => users.find(u => u.uid === uid)?.name || 'Someone';
   const loserIn = () => { const s = loserNow()?.standing; return s && !s.over ? new Set(s.alive) : null; };

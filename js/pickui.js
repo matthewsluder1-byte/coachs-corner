@@ -10,6 +10,7 @@ import { planCopy } from './copypicks.js';
 import { morph, setBar, toast, dropToast, ask, showSheet, openSheet, sheetHtml, skeleton, reduced } from './ui.js';
 import { pickHtml, panelHtml, barHtml, gameSheetHtml, LAST_HOUR } from './pickview.js';
 import { todo } from './moment.js';
+import { isRound, planRound, sayWeek } from './weeks.js';
 import { loserChoose, needsPick, usedBefore } from './loserview.js';
 
 const LOSER = 'loser';   // the loser pool's group (see loser.js)
@@ -257,7 +258,7 @@ async function flush(g) {
     ctx.onLoad?.(st.week, st.mine);
   } catch (e) {
     clearTimeout(slow);
-    if (st.wid !== wid) { toast({ id: 'lost', kind: 'trouble', text: `Your last week ${weekNo} change didn't save. Go back and check it.`, action: 'OK' }); return; }
+    if (st.wid !== wid) { toast({ id: 'lost', kind: 'trouble', text: `Your last change for ${sayWeek(weekNo)} didn't save. Go back and check it.`, action: 'OK' }); return; }
     if (e.code === 'permission-denied') {
       // Either a manager set picks since this page loaded, or the group locked (by the server's clock) before this arrived.
       const latest = await api.loadMyEntries(ctx.season, ctx.week, ctx.me.uid).catch(() => null);
@@ -337,7 +338,7 @@ function model() {
     weekNo: ctx.week, now: Date.now(), warm, week: st.week, entry: cur, events: new Map((ctx.board?.events || []).map(e => [String(e.id), e])),
     save: saveState(), tbNote: st.tbNote, loser: loserModel(), reveal: st.reveal, names: st.roster, meId: ctx.me.uid,
     copy: st.stale ? null : { leagues: others, busy: st.copying },
-    notOpen: st.week ? null : { manager, opening: st.opening, problem: st.openErr, plan: manager && api && ctx.board?.events?.length ? { ...api.planWeek(ctx.board.events), noTime: api.timesMissing(ctx.board.events) } : null },
+    notOpen: st.week ? null : { manager, opening: st.opening, problem: st.openErr, plan: !manager || !api || !ctx.board?.events?.length ? null : isRound(ctx.week) ? planRound(ctx.week, ctx.board.events) : { ...api.planWeek(ctx.board.events), noTime: api.timesMissing(ctx.board.events) } },
   };
 }
 
@@ -398,7 +399,7 @@ async function openWeek() {
   st.opening = true; st.openErr = ''; draw();
   const wid = st.wid;
   try {
-    await api.openWeek(ctx.season, ctx.week, ctx.board.events, ctx.me);
+    await (isRound(ctx.week) ? api.openRound : api.openWeek)(ctx.season, ctx.week, ctx.board.events, ctx.me);
     if (st.wid !== wid) return;
     st.opening = false; st.loaded = false; draw();
     await load();

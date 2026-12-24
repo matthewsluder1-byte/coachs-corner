@@ -1,0 +1,31 @@
+{
+  "P1": [
+    {"id":"401772979","date":"2026-01-10T21:30Z","state":"post","completed":true,"away":{"abbr":"LAR","name":"Rams","score":34},"home":{"abbr":"CAR","name":"Panthers","score":31}},
+    {"id":"401772981","date":"2026-01-11T01:00Z","state":"post","completed":true,"away":{"abbr":"GB","name":"Packers","score":27},"home":{"abbr":"CHI","name":"Bears","score":31}},
+    {"id":"401772977","date":"2026-01-11T18:00Z","state":"post","completed":true,"away":{"abbr":"BUF","name":"Bills","score":27},"home":{"abbr":"JAX","name":"Jaguars","score":24}},
+    {"id":"401772980","date":"2026-01-11T21:30Z","state":"post","completed":true,"away":{"abbr":"SF","name":"49ers","score":23},"home":{"abbr":"PHI","name":"Eagles","score":19}},
+    {"id":"401772978","date":"2026-01-12T01:15Z","state":"post","completed":true,"away":{"abbr":"LAC","name":"Chargers","score":3},"home":{"abbr":"NE","name":"Patriots","score":16}},
+    {"id":"401772976","date":"2026-01-13T01:15Z","state":"post","completed":true,"away":{"abbr":"HOU","name":"Texans","score":30},"home":{"abbr":"PIT","name":"Steelers","score":6}}
+  ],
+  "P2": [
+    {"id":"401772982","date":"2026-01-17T21:30Z","state":"post","completed":true,"away":{"abbr":"BUF","name":"Bills","score":30},"home":{"abbr":"DEN","name":"Broncos","score":33}},
+    {"id":"401772984","date":"2026-01-18T01:00Z","state":"post","completed":true,"away":{"abbr":"SF","name":"49ers","score":6},"home":{"abbr":"SEA","name":"Seahawks","score":41}},
+    {"id":"401772983","date":"2026-01-18T20:00Z","state":"post","completed":true,"away":{"abbr":"HOU","name":"Texans","score":16},"home":{"abbr":"NE","name":"Patriots","score":28}},
+    {"id":"401772985","date":"2026-01-18T23:30Z","state":"post","completed":true,"away":{"abbr":"LAR","name":"Rams","score":20},"home":{"abbr":"CHI","name":"Bears","score":17}}
+  ],
+  "P3": [
+    {"id":"401772986","date":"2026-01-25T20:00Z","state":"post","completed":true,"away":{"abbr":"NE","name":"Patriots","score":10},"home":{"abbr":"DEN","name":"Broncos","score":7}},
+    {"id":"401772987","date":"2026-01-25T23:30Z","state":"post","completed":true,"away":{"abbr":"LAR","name":"Rams","score":27},"home":{"abbr":"SEA","name":"Seahawks","score":31}}
+  ],
+  "P4": [
+    {"id":"401772988","date":"2026-02-08T23:30Z","state":"post","completed":true,"away":{"abbr":"SEA","name":"Seahawks","score":29},"home":{"abbr":"NE","name":"Patriots","score":13}}
+  ],
+  "notSetYet": [
+    {"id":"401872910","date":"2027-01-16T05:00Z","state":"pre","completed":false,"away":{"abbr":"TBD","name":"TBD","score":0},"home":{"abbr":"TBD","name":"TBD","score":0}},
+    {"id":"401872911","date":"2027-01-16T05:00Z","state":"pre","completed":false,"away":{"abbr":"TBD","name":"TBD","score":0},"home":{"abbr":"TBD","name":"TBD","score":0}},
+    {"id":"401872912","date":"2027-01-17T05:00Z","state":"pre","completed":false,"away":{"abbr":"TBD","name":"TBD","score":0},"home":{"abbr":"TBD","name":"TBD","score":0}},
+    {"id":"401872913","date":"2027-01-17T05:00Z","state":"pre","completed":false,"away":{"abbr":"TBD","name":"TBD","score":0},"home":{"abbr":"TBD","name":"TBD","score":0}},
+    {"id":"401872914","date":"2027-01-17T05:00Z","state":"pre","completed":false,"away":{"abbr":"TBD","name":"TBD","score":0},"home":{"abbr":"TBD","name":"TBD","score":0}},
+    {"id":"401872915","date":"2027-01-18T05:00Z","state":"pre","completed":false,"away":{"abbr":"TBD","name":"TBD","score":0},"home":{"abbr":"TBD","name":"TBD","score":0}}
+  ]
+}

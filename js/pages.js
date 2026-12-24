@@ -3,7 +3,9 @@
 import { S, $, now, eventsById, POOL_TABS } from './state.js';
 import { esc, morph, showSheet, sheetHtml, skeleton } from './ui.js';
 import { update, busy } from './motion.js';
-import { fetchScoreboard } from './espn.js';
+import { fetchScoreboard, fetchWeek } from './espn.js';
+import { ROUNDS, isRound, weekOrder, sayWeek, theWeek } from './weeks.js';
+import { playoffNow, playoffStatus, playoffOut, roundPicks } from './playoffs.js';
 import { gameResult, isTeam } from './scoring.js';
 import { weekOddsGently, winProbHome } from './odds.js';
 import { rewindBoard, GAME_MS } from './replay.js';
@@ -17,7 +19,7 @@ import { poolWeek } from './poolweek.js';
 import { loadResults } from './moneydata.js';
 import { saves, pickData, loserLeft } from './pickui.js';
 import { todo } from './moment.js';
-import { gameSheetHtml, clockTime, dayName, plural } from './pickview.js';
+import { gameSheetHtml, clockTime, lockDay, plural } from './pickview.js';
 import { weekPlace, status, shortNames, effect, eliminatedBy } from './standing.js';
 import { liveHtml, meansHtml, wonHtml } from './liveview.js';
 import { leagueHtml, playerHtml, seasonHtml, seasonLine, rivalRows } from './leagueview.js';
@@ -56,19 +58,32 @@ async function loadPool(w, asked = false) {
   await p.busy;
   return p.week ? pool(p) : null;
 }
-const pool = p => poolWeek({ week: p.week, uids: S.roster.active, me: meId(), mine: p.mine, reveals: p.reveals, now: now() });
+const uidsNow = () => [...new Set([...S.roster.active, meId()])];
+const pool = p => (isRound(p.week.week) ? roundPicks : poolWeek)({ week: p.week, uids: S.roster.active, me: meId(), mine: p.mine, reveals: p.reveals, now: now() });
+
+/** The playoffs so far: every round that's been opened, with its picks and scores. Sets S.po. */
+async function loadPlayoffs() {
+  const got = await Promise.all(ROUNDS.map(async ({ key }) => {
+    if (!await loadPool(key)) return null;
+    const p = S.pools.get(key), locked = Object.values(p.week.groups).some(g => Date.now() >= g.lockAtMs);
+    let board = key === S.week ? S.board : S.roundBoards[key];
+    if (key !== S.week && locked && !(board && (board.events.every(e => e.state === 'post') || Date.now() - board.fetchedAt < 60e3))) board = S.roundBoards[key] = await fetchWeek(S.season, key).catch(() => board);
+    return { key, week: p.week, mine: p.mine, reveals: p.reveals, events: new Map((board?.events || []).map(e => [e.id, e])) };
+  }));
+  return S.roster ? playoffNow({ rounds: got.filter(Boolean), uids: uidsNow(), me: meId(), now: now() }) : null;
+}
 
 export async function syncPool(asked = false) {
   const w = S.week;
   try {
-    const d = await loadPool(w, asked);
-    if (S.week === w) { S.weekData = d; S.poolState = d ? '' : 'closed'; S.poolErr = ''; }
+    const d = await loadPool(w, asked), po = isRound(w) ? await loadPlayoffs() : null;
+    if (S.week === w) { S.weekData = d; S.po = po; S.poolState = d ? '' : 'closed'; S.poolErr = ''; }
   } catch (e) { if (S.week === w) { S.poolState = ''; S.poolErr = friendly(e); } }
 }
 
 /** Before the server has answered: the week from what's kept on this device (my picks, and picks shown after a lock). True if there was enough. */
 export function seedPool({ week, mine, roster }) {
-  if (S.connected || !week || !roster) return false;
+  if (S.connected || !week || !roster || isRound(week.week)) return false;   // the playoffs need every round
   S.roster = roster;
   const reveals = Object.fromEntries(Object.entries(week.groups).map(([gid, g]) => [gid, keptReveal(S.me.league.id, S.season, S.week, gid, g.lockAtMs)]).filter(([, r]) => r));
   S.weekData = pool({ week, mine: mine || {}, reveals });
@@ -132,8 +147,9 @@ export async function refreshReplay() {
 // ---------- odds ----------
 const weekKey = () => `${S.season}|${S.week}`;
 const oddsKey = () => `${weekKey()}|${S.board.fetchedAt}|${S.weekData.updatedAt}|${Math.floor(now() / 60e3)}`;
-/** Have I picked anything, or has anything locked? Until then the odds would only be guesses about everyone. */
-const hasOdds = () => !!S.weekData && !!S.board && (S.weekData.anyLocked || Object.values(S.weekData.picks[meId()] || {}).some(isTeam));
+/** Have I picked anything, or has anything locked? Until then the odds would only be guesses about everyone.
+ *  None in the playoffs: they're won over all four rounds, and most of those games aren't known yet. */
+const hasOdds = () => !isRound(S.week) && !!S.weekData && !!S.board && (S.weekData.anyLocked || Object.values(S.weekData.picks[meId()] || {}).some(isTeam));
 /** The last odds worked out for this week (they may be one refresh old while new ones are on the way). */
 const odds = () => (S.odds && S.oddsKey.startsWith(`${weekKey()}|`) ? S.odds : null);
 const oddsFresh = () => !hasOdds() || S.oddsKey === oddsKey();
@@ -156,17 +172,17 @@ const poolNow = () => S.pools.get(S.week)?.week ? S.pools.get(S.week) : S.connec
 
 /** What to say instead of my place when there are no picks to talk about, or null. */
 function nothing(left) {
-  const W = `Week ${S.week}`, manager = S.me.role !== 'player';
+  const round = isRound(S.week), manager = S.me.role !== 'player';
   if (!S.weekData) {
     if (S.poolErr) return { title: "The league's picks didn't load", text: S.poolErr };
-    return { title: `${W} isn't open yet`, text: S.week < S.currentWeek ? 'Nobody picked it here.' : manager ? 'Open it on the Pick tab and everyone can pick.' : 'Your manager opens each week a few days before the first game.' };
+    return { title: `${theWeek(S.week)} isn't open yet`, text: weekOrder(S.week) < weekOrder(S.nowWeek) ? 'Nobody picked it here.' : manager ? `Open it on the Pick tab${round ? ' once its teams and times are set' : ''} and everyone can pick.` : `Your manager opens each ${round ? 'round once its teams and times are set' : 'week a few days before the first game'}.` };
   }
   const week = poolNow()?.week, picked = Object.values(S.weekData.picks[meId()] || {}).some(isTeam), t = now();
-  const lock = week ? Math.min(...Object.values(week.groups).map(g => g.lockAtMs).filter(x => x > t)) : Infinity, at = Number.isFinite(lock) ? `${dayName(lock)} at ${clockTime(lock)}` : '';
-  if (!picked && left?.missing.length) return { title: `You haven't picked week ${S.week} yet`, text: `${plural(left.missing.length, 'game')} still open. The next lock is ${at}.`, pick: true };
+  const lock = week ? Math.min(...Object.values(week.groups).map(g => g.lockAtMs).filter(x => x > t)) : Infinity, at = Number.isFinite(lock) ? `${lockDay(lock, t)} at ${clockTime(lock)}` : '';
+  if (!picked && left?.missing.length) return { title: `You haven't picked ${sayWeek(S.week)} yet`, text: `${plural(left.missing.length, 'game')} still open. The next lock is ${at}.`, pick: true };
   if (S.weekData.anyLocked) return null;
   const n = left?.missing.length, lose = loserLeft();
-  return { title: n ? `${n} left to pick` : lose && left?.tb ? 'Your loser pool pick and tiebreaker are left' : lose ? 'Your loser pool pick is left' : left?.tb ? 'Only your tiebreaker is left' : 'Your picks are in', text: `The first lock is ${at}. Everyone's picks show here as each game locks.`, pick: !!(n || lose || left?.tb) };
+  return { title: n ? `${n} left to pick` : lose && left?.tb ? 'Your loser pool pick and tiebreaker are left' : lose ? 'Your loser pool pick is left' : left?.tb ? 'Only your tiebreaker is left' : 'Your picks are in', text: round ? `${S.week === 'P4' ? 'It locks' : 'Every game locks'} ${at}. Everyone's picks show here then.` : `The first lock is ${at}. Everyone's picks show here as each game locks.`, pick: !!(n || lose || left?.tb) };
 }
 
 function model() {
@@ -174,6 +190,12 @@ function model() {
   const left = wk && p && !S.replay ? todo(p.week, gid => p.mine?.[gid], now()) : null;
   const m = { weekNo: S.week, now: now(), wide: wide.matches, me, events: S.board?.events || null, byId, wk, odds: odds(), names: display, left, none: nothing(left), order: [], hero: null };
   if (wk) { m.P = weekPlace(wk, byId, now()); m.out = !m.P.final && !!eliminatedBy(wk, m.P.scored, byId, me); }
+  if (isRound(S.week)) {
+    Object.assign(m, { po: S.po, round: S.week, out: !!S.po && !!playoffOut(S.po, me) });
+    pickHero(m);
+    if (S.po) m.head = playoffStatus(S.po, { me, names: display, call: call(), key: S.week, heroId: S.tab === 'grid' ? null : m.hero });
+    return m;
+  }
   pickHero(m);
   if (wk) m.head = status({ wk, P: m.P, odds: m.odds, events: byId, me, weekNo: S.week, names: display, call: call(), heroId: S.tab === 'grid' ? null : m.hero });   // League is about my place, Live about the game
   return m;
@@ -322,7 +344,7 @@ function gameBody(id) {
 /** What my pick would do against the people near me in the season. */
 function rivalText(m, id) {
   const mine = m.wk?.picks[m.me]?.[id];
-  if (!isTeam(mine) || !S.seasonData || gameResult(m.byId.get(id))) return '';
+  if (m.po || !isTeam(mine) || !S.seasonData || gameResult(m.byId.get(id))) return '';
   const c = call(), other = rivalRows(S.seasonData.rows, m.me).filter(r => { const p = m.wk.picks[r.pid]?.[id]; return isTeam(p) && p !== mine; }).map(r => c(r.pid));
   return other.length ? `${other.join(', ')} ${other.length === 1 ? 'has' : 'have'} the other side` : '';
 }
@@ -333,10 +355,11 @@ export function refreshSheets() {
   if (g?.open && eventsById().has(g.dataset.game)) morph(g.querySelector('.sh-body'), gameBody(g.dataset.game));
 }
 
-/** Winning the week: shown once on this device, to the winner, when every game is final. */
+/** Winning the week or the playoffs: shown once on this device, to the winner, when every game is final. */
 function maybeWon(m) {
-  if (S.replay || !S.connected || !m.P?.settled || !m.P.winners.includes(m.me) || S.week < S.currentWeek - 1 || document.querySelector('dialog[open]')) return;
-  const k = `cc.won.${m.me}.${S.me.league.id}.${weekKey()}`;
+  const won = m.po || m.P;
+  if (S.replay || !S.connected || !won?.settled || !won.winners.includes(m.me) || weekOrder(S.week) < weekOrder(S.nowWeek) - 1 || document.querySelector('dialog[open]')) return;
+  const k = `cc.won.${m.me}.${S.me.league.id}.${m.po ? `${S.season}|playoffs` : weekKey()}`;
   try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
   const d = dialog('won', 'won');
   d.setAttribute('aria-label', m.head.head);

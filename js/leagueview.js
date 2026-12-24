@@ -2,7 +2,9 @@
 import { esc } from './ui.js';
 import { logo, isDark } from './look.js';
 import { TICK, plural, gameClock } from './pickview.js';
-import { stripHtml, raceHtml, ranking, winText, needHtml, when } from './liveview.js';
+import { ROUNDS } from './weeks.js';
+import { playoffOut } from './playoffs.js';
+import { stripHtml, playoffRaceHtml, reachText, raceHtml, ranking, winText, needHtml, when } from './liveview.js';
 import { eliminatedBy, effect, gameResult, isTeam, HIDDEN, ord, pc, pcShort } from './standing.js';
 
 const small = (abbr, flip = false) => `<img src="${esc(logo(abbr, isDark() !== flip))}" alt="" width="28" height="28" decoding="async">`;
@@ -10,7 +12,23 @@ const upper = s => s[0].toUpperCase() + s.slice(1);
 const wins = w => (Number.isInteger(w) ? String(w) : w.toFixed(1));
 
 // ---------- League ----------
+/** The playoffs: everyone's place over all the rounds, and on a computer their picks in the round being shown. */
+function playoffHtml(m) {
+  const need = needHtml(m);
+  if (m.none?.pick || !m.po.locked) return need;
+  return `<div class="top-need">${need}</div>${m.wide ? playoffGrid(m) : `<div class="sec"><h2>Playoffs</h2><span>All rounds</span></div>${playoffRaceHtml(m, m.po.rows, 'l')}`}
+    <p class="fine">${m.po.final ? '' : 'Can reach: the most they could finish with if every pick left is right. '}Ties go to whoever is closest to the Super Bowl's total points.</p><div class="pad short"></div>`;
+}
+function playoffGrid(m) {
+  const { po } = m, shown = m.wk?.anyLocked, opened = ROUNDS.filter(r => po.rounds[r.key]);
+  const g = shown ? pickCols(m) : { head: '', cells: () => '', legend: '' }, tb = shown && m.wk.tiebreakGameId;
+  return `${g.legend}<div class="scroller"><table class="lgx"><thead><tr><th class="rk"></th><th class="who" scope="col">Player</th><th scope="col" class="r">Right</th><th scope="col" class="r">${po.final ? '' : 'Can reach'}</th>${opened.map(r => `<th scope="col" class="r">${esc(r.title)}</th>`).join('')}${g.head}${tb ? '<th scope="col" class="r" title="Tiebreaker: total points in the Super Bowl">Total</th>' : ''}</tr></thead>
+    <tbody>${po.rows.map(r => `<tr data-k="l-${esc(r.uid)}"${r.uid === m.me ? ' class="you"' : ''}><td class="rk num">${r.rank}</td><th class="who" scope="row"><button type="button" data-pid="${esc(r.uid)}">${esc(m.names(r.uid))}</button></th>
+      <td class="r num" data-v="l-${esc(r.uid)}"><b>${r.total}</b></td><td class="r num">${reachText(m, r)}</td>${opened.map(x => `<td class="r num">${po.rounds[x.key].wk.anyLocked ? r.byRound[x.key].correct : ''}</td>`).join('')}${g.cells(r.uid)}${tb ? `<td class="r num">${m.wk.tiebreak[r.uid] ?? ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+}
+
 export function leagueHtml(m) {
+  if (m.po) return playoffHtml(m);
   const loser = m.loser ? `<button type="button" class="line" data-loser>${esc(m.loser)}<span class="go">See everyone</span></button>` : '';
   if (m.none?.pick || !m.wk || !m.wk.anyLocked) return needHtml(m) + loser;
   const all = ranking(m);
@@ -18,10 +36,9 @@ export function leagueHtml(m) {
   return `${head}${m.wide ? gridHtml(m, all) : raceHtml(m, all, 'l')}<div class="pad short"></div>`;
 }
 
-/** Everyone's picks in one table (computer). In color with a check = right, gray = lost, in color = not over yet. */
-function gridHtml(m, all) {
+/** The columns with everyone's picks, one game each: { legend, head, cells(uid) }.   In color with a check = right, gray = lost, in color = not over yet. */
+function pickCols(m) {
   const games = [...m.wk.games].sort((a, b) => a.order - b.order), marks = Object.keys(m.wk.mgr).length > 0;
-  const over = m.P.final, tb = m.wk.games.find(g => g.id === m.wk.tiebreakGameId);
   const head = games.map(g => {
     const e = m.byId.get(g.id), res = gameResult(e), at = !e ? '' : e.state === 'in' ? gameClock(e).split(' ')[0] : res ? (res === 'VOID' ? 'Off' : `${e.away.score}-${e.home.score}`) : when(e).split(' ')[0];
     return `<th scope="col"><button type="button" data-sheet="${esc(g.id)}" aria-label="${esc(`${g.awayName} at ${g.homeName}`)}">${small(g.away)}${small(g.home)}<span class="num${e?.state === 'in' ? ' on' : ''}">${esc(at)}</span></button></th>`;
@@ -32,15 +49,34 @@ function gridHtml(m, all) {
     const name = c.value === g.away ? g.awayName : g.homeName, set = m.wk.mgr[uid]?.[c.gameId];
     return `<td class="${c.state}">${small(c.value, uid === m.me)}<span class="vh">${esc(name)}${c.state === 'win' ? ', right' : c.state === 'loss' ? ', lost' : ''}${set ? ', set by manager' : ''}</span>${c.state === 'win' ? TICK : ''}${set ? '<sup aria-hidden="true">M</sup>' : ''}</td>`;
   };
-  return `<div class="legend"><span>${TICK} Right</span><span>Gray: lost</span><span>Blank: hidden until it locks</span>${marks ? '<span>M: set by the manager</span>' : ''}</div>
+  return { head, cells: uid => m.P.by[uid].cells.map(c => cell(uid, c)).join(''), legend: `<div class="legend"><span>${TICK} Right</span><span>Gray: lost</span>${m.po ? '' : '<span>Blank: hidden until it locks</span>'}${marks ? '<span>M: set by the manager</span>' : ''}</div>` };
+}
+
+/** Everyone's week in one table (computer). */
+function gridHtml(m, all) {
+  const over = m.P.final, tb = m.wk.games.find(g => g.id === m.wk.tiebreakGameId), { legend, head, cells } = pickCols(m);
+  return `${legend}
     <div class="scroller"><table class="lgx"><thead><tr><th class="rk"></th><th class="who" scope="col">Player</th><th scope="col" class="r">Right</th>${over ? '' : '<th scope="col" class="r">Can reach</th>'}<th scope="col" class="r">${over ? '' : 'Chance'}</th>${head}<th scope="col" class="r"${tb ? ` title="Tiebreaker: total points, ${esc(tb.awayName)} at ${esc(tb.homeName)}"` : ''}>Total</th></tr></thead>
     <tbody>${all.map(u => `<tr data-k="l-${esc(u)}"${u === m.me ? ' class="you"' : ''}><td class="rk num">${m.P.rank(u)}</td><th class="who" scope="row"><button type="button" data-pid="${esc(u)}">${esc(m.names(u))}</button></th>
-      <td class="r num" data-v="l-${esc(u)}"><b>${m.P.right[u]}</b></td>${over ? '' : `<td class="r num">${m.P.by[u].max}</td>`}<td class="r num" data-p="lp-${esc(u)}" data-n="${m.odds?.players[u]?.win ?? 0}">${winText(m, u)}</td>${m.P.by[u].cells.map(c => cell(u, c)).join('')}<td class="r num">${m.wk.tiebreak[u] ?? ''}</td></tr>`).join('')}</tbody></table></div>`;
+      <td class="r num" data-v="l-${esc(u)}"><b>${m.P.right[u]}</b></td>${over ? '' : `<td class="r num">${m.P.by[u].max}</td>`}<td class="r num" data-p="lp-${esc(u)}" data-n="${m.odds?.players[u]?.win ?? 0}">${winText(m, u)}</td>${cells(u)}<td class="r num">${m.wk.tiebreak[u] ?? ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---------- one player ----------
+/** Someone's playoffs: their place, then their picks in each round, the latest first. */
+function playoffPlayer(m, uid) {
+  const { po } = m, r = po.by[uid];
+  if (!r) return '<p>Not in the league now.</p>';
+  const tie = po.rows.some(y => y.uid !== uid && y.rank === r.rank), won = po.winners.includes(uid);
+  const line = po.final ? (won ? `${r.total} right.` : 'The playoffs are over.') : playoffOut(po, uid) ? 'Out of the running.' : `Can still reach ${r.max}.`;
+  return `<p class="need-big num">${won ? (po.winners.length > 1 ? 'Split the playoffs' : 'Won the playoffs') : `${r.total} right, ${tie ? 'tied for ' : ''}${ord(r.rank)} of ${po.rows.length}`}</p><p class="place num">${line}</p>
+    ${ROUNDS.filter(x => po.rounds[x.key]).reverse().map(x => {
+      const o = po.rounds[x.key], t = o.wk.tiebreak[uid], set = o.wk.games.filter(g => o.wk.mgr[uid]?.[g.id]).map(g => (o.wk.picks[uid][g.id] === g.away ? g.awayName : g.homeName));
+      return `<h3 class="gs-h">${esc(x.name)}${o.P.started ? `, ${r.byRound[x.key].correct} right` : ''}</h3>${stripHtml({ ...m, ...o }, uid)}${t != null ? `<p class="num sm">Tiebreaker total: <b>${t}</b></p>` : ''}${set.length ? `<p class="sm">Set by the manager: ${esc(set.join(', '))}</p>` : ''}`;
+    }).join('')}`;
+}
 /** m.odds must be worked out for this player (its swing is theirs). x = { chart, season: { row, odds, n, weeks } } */
 export function playerHtml(m, uid, x = {}) {
+  if (m.po) return playoffPlayer(m, uid);
   const me = uid === m.me, parts = [], P = m.P, s = P?.by[uid];
   if (s && m.byId.size) {
     const out = P.final ? null : eliminatedBy(m.wk, P.scored, m.byId, uid), win = m.odds?.players[uid]?.win, tie = P.tied(uid).length;

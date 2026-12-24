@@ -57,6 +57,12 @@ apps, and don't help them. Testing doesn't mix with 2027: picks, results and mon
 - [ ] The week 17 winner matches your count by hand.
 - [ ] Sunday's reads, divided by the number of testers and multiplied by the size of your pool, come to well under 50,000.
 
+## The playoffs, if you want to try them too
+
+- [ ] After week 18, open the wild card round on the Pick tab. ESPN has to list its teams and times first.
+- [ ] Open each later round once the one before it is over. The winner needs all four rounds, so don't skip one.
+- [ ] After the Super Bowl: check the winner by hand, then save it in Money.
+
 ## Then, for 2027
 
 1. Remove anyone from the test who won't be playing.

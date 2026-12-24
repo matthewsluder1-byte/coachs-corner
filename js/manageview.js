@@ -4,6 +4,7 @@ import { esc, skeleton } from './ui.js';
 import { logo, logoOnColor, teamStyle } from './look.js';
 import { plural, dayName, clockTime } from './pickview.js';
 import { ROLE } from './state.js';
+import { isRound, theWeek } from './weeks.js';
 
 const soon = ms => (ms - Date.now() < 6 * 864e5 ? dayName(ms) : new Date(ms).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
 const when = ms => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -16,19 +17,19 @@ export const problemHtml = (what, why) => `<section class="msg"><h2>${esc(what)}
 
 /** m: { weekNo, me (uid), rows (weekStatus), next (ms of the next lock, or null), log: [{ at, by, to, what: [text] }] }. rows null: not open. */
 export function weekHtml({ weekNo, me, rows, next, log = [] }) {
-  if (!rows) return `<section class="need"><p class="need-big heavy">Week ${weekNo} isn't open yet.</p><p class="place">Open it on the Pick tab and everyone can pick.</p></section>`;
+  if (!rows) return `<section class="need"><p class="need-big heavy">${theWeek(weekNo)} isn't open yet.</p><p class="place">Open it on the Pick tab and everyone can pick.</p></section>`;
   const todo = rows.filter(r => r.state !== 'done'), late = rows.filter(r => r.state === 'done' && r.missed), done = rows.filter(r => r.state === 'done' && !r.missed);
   const left = r => (r.state === 'none' && r.left ? 'No picks yet' : [r.left ? `${plural(r.left, 'game')} left` : '', r.needTb ? 'no tiebreaker' : '', r.needLoser ? 'no loser pick' : ''].filter(Boolean).join(', ').replace(/^n/, 'N'));
   const row = (r, sub) => person(`wk-${r.uid}`, esc(r.name) + you(r.uid, me), sub, next != null && r.uid !== me ? `<button type="button" class="btn slim" data-set="${esc(r.uid)}" aria-label="Set picks for ${esc(r.name)}">Set picks</button>` : '');
   const all = !todo.length && next != null;
   return `
-    <section class="need"><p class="need-big heavy">${next == null ? `Week ${weekNo} is locked.` : all ? `All ${rows.length} have picked.` : `${plural(todo.length, 'person', 'people')} still ${todo.length === 1 ? 'has' : 'have'} picks to make.`}</p>
+    <section class="need"><p class="need-big heavy">${next == null ? `${theWeek(weekNo)} is locked.` : all ? `All ${rows.length} have picked.` : `${plural(todo.length, 'person', 'people')} still ${todo.length === 1 ? 'has' : 'have'} picks to make.`}</p>
       <p class="place">${next == null ? 'Nobody can change picks now.' : `${all ? '' : `${done.length + late.length} of ${rows.length} are done. `}The next lock is ${soon(next)} at ${clockTime(next).replace(" ", "\u00a0")}.`}</p></section>
     ${todo.length ? `${sec('Still picking', '<button type="button" class="more" data-refresh>Refresh</button>')}<ul class="plist">${todo.map(r => row(r, left(r))).join('')}</ul>
       <div class="strip"><button type="button" class="btn wide" data-copy="todo">Copy ${todo.length === 1 ? 'their email' : `${todo.length} emails`}</button><p class="dim">Paste into Bcc so players don't see each other's addresses.</p></div>` : ''}
     ${late.length ? `${sec('Missed games')}<ul class="plist">${late.map(r => row(r, `Missed ${plural(r.missed, 'game')}`)).join('')}</ul>` : ''}
     ${done.length ? `<details class="fold"><summary>Picked everything (${done.length})</summary><ul class="plist">${done.map(r => row(r, `All ${r.total} picked`)).join('')}</ul></details>` : ''}
-    ${log.length ? `<details class="fold"><summary>Manager changes this week (${log.length})</summary><ul class="plist log">${log.map(l => `<li><b>${esc(l.by)}</b> set ${l.what.map(esc).join(', ')} for <b>${esc(l.to)}</b><span>${esc(when(l.at))}</span></li>`).join('')}</ul></details>` : ''}
+    ${log.length ? `<details class="fold"><summary>Manager changes this ${isRound(weekNo) ? 'round' : 'week'} (${log.length})</summary><ul class="plist log">${log.map(l => `<li><b>${esc(l.by)}</b> set ${l.what.map(esc).join(', ')} for <b>${esc(l.to)}</b><span>${esc(when(l.at))}</span></li>`).join('')}</ul></details>` : ''}
     <p class="fine">You see how many games each person has picked, not which teams, until the lock.</p>`;
 }
 

@@ -6,8 +6,9 @@
 //
 // Read budget: scores come from ESPN. A week's picks are read once per lock group and kept in the browser (picks.js),
 // and past weeks come from the results managers save (moneydata.js), so score refreshes read nothing from Firestore.
-import { fetchScoreboard } from './espn.js';
+import { fetchScoreboard, fetchWeek } from './espn.js';
 import { S, $, POOL_TABS } from './state.js';
+import { ROUNDS, isRound, roundNow, weekTitle, weekName, parseWeek } from './weeks.js';
 import { morph, skeleton, setBar } from './ui.js';
 import { showPick, seedPick, connectPick, askAhead, pickState, warmUp } from './pickui.js';
 import { openingTab } from './moment.js';
@@ -45,20 +46,22 @@ addEventListener('offline', sayFresh);
 
 /** ESPN's current week: tells us the season and week, and is that week's scores too. */
 async function firstScores() {
-  const before = S.currentWeek;
+  const before = S.nowWeek;
   try {
     const b = await fetchScoreboard();
     S.season = b.season; S.seasonType = b.seasonType; S.feedError = null;
-    S.currentWeek = b.seasonType === 3 ? 18 : b.seasonType === 2 ? b.week : 1;   // playoffs: the last week; before the season: the first
-    if (b.seasonType === 2) firstBoard = { week: b.week, board: b };
+    const round = roundNow(b);
+    S.currentWeek = round ? 18 : b.seasonType === 2 ? b.week : 1;   // before the season: the first
+    S.nowWeek = round || S.currentWeek;
+    if (b.seasonType === 2 || (b.seasonType === 3 && round !== 'P4')) firstBoard = { week: S.nowWeek, board: b };   // near the Super Bowl it may be the Pro Bowl's
   } catch (e) {
     S.feedError = e.message;
-    if (S.season == null) { S.season = new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0); S.currentWeek = 1; }
+    if (S.season == null) { S.season = new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0); S.currentWeek = S.nowWeek = 1; }
   }
   if (!S.me) return;                       // start() again once we know who it is
   if (S.week == null) return start();
   drawWeeks();
-  if (before !== S.currentWeek && !switchedWeek) { decided = touched; showWeek(S.currentWeek); } else refresh();
+  if (before !== S.nowWeek && !switchedWeek) { decided = touched; showWeek(S.nowWeek); } else refresh();
 }
 
 async function refresh() {
@@ -66,11 +69,11 @@ async function refresh() {
   if (S.replay) { await (await need('pages')).refreshReplay(); return; }
   const w = S.week;
   try {
-    const b = firstBoard?.week === w ? firstBoard.board : await fetchScoreboard(S.season, w);
+    const b = firstBoard?.week === w ? firstBoard.board : await fetchWeek(S.season, w);
     firstBoard = null;
     if (S.week !== w) return;   // another week was chosen meanwhile
     S.board = b; S.feedError = null;
-    if (S.connected && w === S.currentWeek) keep(S.me, { board: b });
+    if (S.connected && w === S.nowWeek) keep(S.me, { board: b });
   } catch (e) { if (S.week !== w) return; S.feedError = e.message; }
   sayFresh();
   decide();
@@ -91,14 +94,15 @@ function schedule() {
 
 // ---------- weeks ----------
 function drawWeeks() {
-  morph($('#weekSel'), Array.from({ length: 18 }, (_, i) => i + 1).map(w => `<option value="${w}">Week ${w}${w === S.currentWeek ? ' (this week)' : ''}</option>`).join(''));
+  const option = w => `<option value="${w}">${weekName(w)}${w === S.nowWeek ? ` (this ${isRound(w) ? 'round' : 'week'})` : ''}</option>`;
+  morph($('#weekSel'), `<optgroup label="Season">${Array.from({ length: 18 }, (_, i) => option(i + 1)).join('')}</optgroup>${S.replay ? '' : `<optgroup label="Playoffs">${ROUNDS.map(r => option(r.key)).join('')}</optgroup>`}`);
   $('#weekSel').value = S.week;
-  $('#weekName').textContent = `Week ${S.week}`;
+  $('#weekName').textContent = weekTitle(S.week);
 }
 function showWeek(w) {
   S.week = w;
   drawWeeks();
-  S.weekData = null; S.seeded = null; S.hist = null; S.board = null; S.poolState = 'loading'; S.poolErr = '';
+  S.weekData = null; S.po = null; S.seeded = null; S.hist = null; S.board = null; S.poolState = 'loading'; S.poolErr = '';
   prime();
   if (S.tab === 'pick') render();
   return refresh();
@@ -146,7 +150,7 @@ async function afterTab() {
     if (tab === 'pick') { render(); return; }
     if (!$('#view').firstChild) morph($('#view'), skeleton());
     // Live and League can start from what's kept on this device, before the server has answered.
-    if (booted) need('pages').then(p => { if (!S.connected && S.tab === tab && S.week === booted.currentWeek && p.seedPool(booted)) render(); }).catch(() => {});
+    if (booted) need('pages').then(p => { if (!S.connected && S.tab === tab && S.week === booted.nowWeek && p.seedPool(booted)) render(); }).catch(() => {});
     return;
   }
   try {
@@ -194,14 +198,14 @@ S.render = render;
 
 /** My picks came from the server, or were just saved. */
 function gotPicks(week, mine) {
-  if (S.connected && S.week === S.currentWeek) keep(S.me, { me: plainMe(S.me), season: S.season, seasonType: S.seasonType, currentWeek: S.currentWeek, week: plainWeek(week), mine: plainMine(mine) });
+  if (S.connected && S.week === S.nowWeek) keep(S.me, { me: plainMe(S.me), season: S.season, seasonType: S.seasonType, currentWeek: S.currentWeek, nowWeek: S.nowWeek, week: plainWeek(week), mine: plainMine(mine) });
   if (!decided) { decide(); if (S.tab === 'pick') queueMicrotask(render); }
 }
 
 // ---------- starting ----------
 function start() {
   if (!S.me || S.season == null) return;
-  if (S.week == null) S.week = S.replay ? S.replay.week : S.currentWeek;
+  if (S.week == null) S.week = S.replay ? S.replay.week : S.nowWeek;
   showWeek(S.week);
 }
 
@@ -211,7 +215,8 @@ if (rw >= 1 && rw <= 18) { S.replay = { at: null, real: null, realWeek: null, we
 // index.html has already uncovered the page if someone was signed in here last time.
 if (!document.body.classList.contains('gated') && !S.replay) booted = lastKept();
 if (booted?.me && booted.week && booted.board) {
-  Object.assign(S, { me: booted.me, season: booted.season, seasonType: booted.seasonType, currentWeek: booted.currentWeek, week: booted.currentWeek, board: booted.board });
+  booted.nowWeek ??= booted.currentWeek;   // kept by an earlier version
+  Object.assign(S, { me: booted.me, season: booted.season, seasonType: booted.seasonType, currentWeek: booted.currentWeek, nowWeek: booted.nowWeek, week: booted.nowWeek, board: booted.board });
   $('#leagueName').textContent = S.me.league.name;
   $('#acctBtn').textContent = S.me.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   seedPick(S.season, S.week, booted);
@@ -219,14 +224,14 @@ if (booted?.me && booted.week && booted.board) {
   if (S.tab === 'pick') render();
 } else { booted = null; morph($('#view'), skeleton()); }
 mark();
-if (S.replay) fetchScoreboard().then(b => { S.season = b.season; S.seasonType = b.seasonType; S.currentWeek = b.seasonType === 2 ? b.week : b.seasonType === 3 ? 18 : 1; start(); });
+if (S.replay) fetchScoreboard().then(b => { S.season = b.season; S.seasonType = b.seasonType; S.currentWeek = b.seasonType === 2 ? b.week : roundNow(b) ? 18 : 1; S.nowWeek = roundNow(b) || S.currentWeek; start(); });
 const scoresIn = S.replay ? null : firstScores();
 
 document.addEventListener('click', e => {
   const t = e.target.closest?.('button[data-tab]');
   if (t) { t.closest('dialog')?.close(); openTab(t.dataset.tab); return; }
 });
-$('#weekSel').addEventListener('change', e => { switchedWeek = true; decided = true; showWeek(+e.target.value).then(() => { if (POOL_TABS.includes(S.tab)) afterTab(); }); });
+$('#weekSel').addEventListener('change', e => { switchedWeek = true; decided = true; showWeek(parseWeek(e.target.value)).then(() => { if (POOL_TABS.includes(S.tab)) afterTab(); }); });
 addEventListener('cc-theme', () => { if (S.tab === 'pick' || POOL_TABS.includes(S.tab)) render(); });   // the logos differ in the dark
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S.replay) refresh(); });
 
@@ -244,5 +249,5 @@ Promise.all([import('./auth.js'), import('./picks.js'), import('./fb.js')]).then
     const same = S.me.role === me.role && S.me.name === me.name;
     S.me = me;
     if (!same) render();
-  }, (uid, lid) => scoresIn?.then(() => { if (!S.connected) askAhead(picks, S.season, S.currentWeek, uid, lid); }));
+  }, (uid, lid) => scoresIn?.then(() => { if (!S.connected) askAhead(picks, S.season, S.nowWeek, uid, lid); }));
 }).catch(e => { console.error(e); window.ccFresh?.(); });

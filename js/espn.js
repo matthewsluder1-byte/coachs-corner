@@ -1,6 +1,8 @@
 // ESPN public scoreboard feed (no key). Verified 2026-11-14: responses carry
 // "Access-Control-Allow-Origin: *", so the browser can call it from any origin.
 // If ESPN changes these field names, normEvent() is the only place to fix.
+import { roundOf, proBowl } from './weeks.js';
+
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
 
 /** No args = ESPN's current week. Season types: 2 regular season, 3 postseason. */
@@ -14,6 +16,19 @@ export async function fetchScoreboard(season, week, seasontype = 2) {
   const r = await fetch(u, { cache: 'no-store' });
   if (!r.ok) throw new Error(`score feed HTTP ${r.status}`);
   return normScoreboard(await r.json());
+}
+
+/** A week's or a playoff round's games ('P1' to 'P4'). */
+export async function fetchWeek(season, week) {
+  const round = roundOf(week);
+  if (!round) return fetchScoreboard(season, week);
+  let b = null;
+  for (const w of round.espn) {
+    b = await fetchScoreboard(season, w, 3);
+    b.events = b.events.filter(e => !proBowl(e));
+    if (b.events.length) break;
+  }
+  return b;
 }
 
 export function normScoreboard(j) {

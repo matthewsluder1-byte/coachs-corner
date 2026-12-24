@@ -97,7 +97,9 @@ leagues/{lid}              name, season, ownerUid
    **Added:** a season fee counts as 18 weekly credits. The weekly prize, the season prizes, and money held for the
    playoffs and the loser pool can each be a set amount, an amount for each player in the league, or a percent.
    Everyone active in the league counts. The loser pool runs in the app
-   (js/loser*.js, tests/unit/loser*.test.mjs); the playoff contest's back end is on the `playoffs` branch, without screens.
+   (js/loser*.js, tests/unit/loser*.test.mjs); so does the playoff contest (js/weeks.js, js/playoffs.js,
+   tests/unit/playoff*.test.mjs). Playoffs: pick every game each round; a round locks at its first kickoff; every game counts
+   the same; ties go to the closest Super Bowl total, then split; only 1st is paid. A round opens once ESPN has its teams and times.
 5. **Bring over the tracker pages.** Live (with the old Sweat tab folded in), Grid (was Picks), Season, the win-%
    chart and player cards, all from the league's own picks. The paste import and analyst-picks code is gone.
    Tabs since the design pass: Pick, Live, League (was Grid) and Season. Money and Manage open from the account button.

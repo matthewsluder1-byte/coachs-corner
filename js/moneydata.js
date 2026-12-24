@@ -64,7 +64,7 @@ export function addEntry(season, by, { uid, type, amount, note = '' }, undoes = 
   return b.commit();
 }
 
-/** rid: '2027-01' for a week, '2027-season' for the season prizes, '2027-loser' for the loser pool. */
+/** rid: '2027-01' for a week, '2027-season' for the season prizes, '2027-playoffs' for the playoffs, '2027-loser' for the loser pool. */
 export function saveResult(season, by, rid, { week, players, winners, total = null, prize, shares }) {
   const b = writeBatch(ldoc().firestore), log = doc(lcol('moneylog')), at = serverTimestamp();
   b.set(ldoc('results', rid), { season, week, players, winners, total, prize, shares, by, at, log: log.id });
