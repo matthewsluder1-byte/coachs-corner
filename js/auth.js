@@ -6,12 +6,14 @@
 import {
   configured, auth, db, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, updateProfile,
-  doc, setDoc, updateDoc, onSnapshot, serverTimestamp, friendly,
+  doc, setDoc, updateDoc, onSnapshot, serverTimestamp, friendly, query, where, getDocs,
 } from './fb.js';
 import {
-  setOpenLeague, openLeague, ldoc, lastLeague, rememberLeague, loadAccount, createAccount, saveAccount, isSiteAdmin,
+  setOpenLeague, openLeague, ldoc, lcol, lastLeague, rememberLeague, loadAccount, createAccount, saveAccount, isSiteAdmin,
   loadRequest, askForLeague, clearRequest, makeLeague, declineRequest, loadSite, loadLeague, loadMembership, joinLeague, LEAGUE_SEASON,
 } from './league.js';
+import { openSheet } from './ui.js';
+import { wipe, lastSeen } from './keep.js';
 
 export const POOL_NAME = "Coach's Corner";
 export const ROLE = { player: 'Player', manager: 'Co-manager', admin: 'Manager' };
@@ -41,11 +43,14 @@ function shell(root, inner) {
   root.innerHTML = `<div class="authbox"><div class="brand authbrand">${LOGO}<span>${esc(POOL_NAME)}</span></div>${inner}</div>`;
 }
 
+/** While something loads: clears the sign-in form. If the page is already showing what was kept, it stays as it is. */
+function waiting(root) { if (document.body.classList.contains('gated')) root.innerHTML = ''; }
+
 function signedInAs(user) {
   return `<p class="muted small">Signed in as ${esc(user.email || user.displayName || 'you')} · <button type="button" class="linkbtn" data-signout>Sign out</button></p>`;
 }
 function wire(root) {
-  root.querySelectorAll('[data-signout]').forEach(b => b.onclick = async () => { await signOut(auth); location.reload(); });
+  root.querySelectorAll('[data-signout]').forEach(b => b.onclick = async () => { wipe(); await signOut(auth); location.reload(); });
   root.querySelectorAll('[data-hub]').forEach(b => b.onclick = goToHub);
 }
 /** Back to the list of leagues. A reload clears everything held for the league that was open. */
@@ -75,8 +80,10 @@ function onSubmit(root, sel, go, explain = friendly) {
  * Starts the gate. onReady(me) runs once, when the person has opened a league they're an active member of.
  * me = their member record + { uid, league: { id, name }, leagues: { id: name } }.
  * onChange(me) runs if their own record changes later (for example, a new role).
+ * onEarly(uid, lid) runs as soon as we know who they are and which league they had open last, so their picks can be
+ * asked for at the same moment as their account instead of after it. (The rules still decide what they get.)
  */
-export function gate(onReady, onChange = () => {}) {
+export function gate(onReady, onChange = () => {}, onEarly = () => {}) {
   const root = document.getElementById('gate');
   if (!configured) {
     shell(root, `<h2>Almost ready</h2><p>This site isn't connected to Firebase yet. Follow <b>SETUP.md</b> (step 4: paste the web app settings into <code>js/firebase-config.js</code>).</p>`);
@@ -85,12 +92,15 @@ export function gate(onReady, onChange = () => {}) {
   const invite = captureJoin();
   let signedIn = null;
   onAuthStateChanged(auth, async user => {
-    if (signedIn && signedIn !== user?.uid) { location.reload(); return; }   // signed out, or switched account
+    if (signedIn && signedIn !== user?.uid) { wipe(); location.reload(); return; }   // signed out, or switched account
+    // What was kept on this device belongs to whoever was here last. If that isn't who this is, it goes now.
+    const kept = lastSeen();
+    if (kept && kept.uid !== user?.uid) { wipe(); if (!document.body.classList.contains('gated')) { location.reload(); return; } }
     if (!user) { showSignIn(root, !!invite); return; }
     if (signedIn) return;
     signedIn = user.uid;
-    shell(root, '<p class="muted">Loading…</p>');
-    try { await afterSignIn(root, user, onReady, onChange); }
+    waiting(root);
+    try { await afterSignIn(root, user, onReady, onChange, onEarly); }
     catch (e) { showProblem(root, user, e); }
   });
 }
@@ -164,7 +174,25 @@ function showSignIn(root, invited) {
 }
 
 // ---------- After sign-in ----------
-async function afterSignIn(root, user, onReady, onChange) {
+let early = null;   // the league opened last time, asked for at the same moment as the account
+
+/** Watches your own member record in a league. What arrives before anyone listens is held for them. */
+function watchMember(lid, uid) {
+  const w = { snap: null, err: null, on: null, fail: null };
+  onSnapshot(doc(db, 'leagues', lid, 'members', uid), { includeMetadataChanges: true },
+    s => { if (w.on) w.on(s); else w.snap = s; }, e => { if (w.fail) w.fail(e); else w.err = e; });
+  w.listen = (on, fail) => { w.on = on; w.fail = fail; if (w.err) fail(w.err); else if (w.snap) on(w.snap); };
+  return w;
+}
+
+async function afterSignIn(root, user, onReady, onChange, onEarly) {
+  const before = lastLeague(user.uid);
+  if (before && !ss.get(JOIN_KEY) && !ss.get(HUB_KEY)) {
+    early = { lid: before, league: loadLeague(before), member: watchMember(before, user.uid) };
+    early.league.catch(() => { /* reported when it's opened */ });
+    setOpenLeague({ id: before, name: '' });
+    onEarly(user.uid, before);
+  }
   let acct = await loadAccount(user);
   if (!acct) {
     const known = cleanName(ss.get(NAME_KEY) || user.displayName || '');
@@ -220,7 +248,7 @@ async function addToMine(app, league) {
 // ---------- Your leagues ----------
 async function showHub(app, notice = '') {
   const { root, user, acct } = app;
-  shell(root, '<p class="muted">Loading your leagues…</p>');
+  waiting(root);
   const site = await isSiteAdmin(user.uid);
   if (!site.exists) return new URLSearchParams(location.search).has('setup') ? showSetup(app) : showNotSetUp(app);
   let request = null, all = null;
@@ -317,13 +345,13 @@ function showJoin(app, league, code) {
 /** Opens a league: watches your member record there, and shows the app once (and while) you're active. */
 async function enter(app, lid) {
   const { root, user, acct } = app;
-  shell(root, '<p class="muted">Loading…</p>');
-  const league = await loadLeague(lid);
+  waiting(root);
+  const league = await (early?.lid === lid ? early.league : loadLeague(lid));
   if (!league) { await dropLeague(app, lid); return showHub(app, 'That league no longer exists.'); }
   addToMine(app, league).catch(() => { /* only refreshes the name on your list */ });
   setOpenLeague({ id: lid, name: league.name });
   let started = false;
-  onSnapshot(doc(db, 'leagues', lid, 'members', user.uid), { includeMetadataChanges: true }, snap => {
+  (early?.lid === lid ? early.member : watchMember(lid, user.uid)).listen(snap => {
     // Wait until the server has it (right after joining, the first copy is only on this device).
     if (snap.metadata.hasPendingWrites || (!snap.exists() && snap.metadata.fromCache)) return;
     const rec = snap.exists() ? snap.data() : { status: 'removed', name: acct.name };
@@ -336,7 +364,8 @@ async function enter(app, lid) {
       if (!started) { started = true; app.onReady(me); } else app.onChange(me);
       return;
     }
-    if (started) { location.reload(); return; }   // removed while using the app
+    wipe();
+    if (started || !document.body.classList.contains('gated')) { location.reload(); return; }   // removed, or no longer active since last time
     rec.status === 'pending' ? showPending(app, league, rec) : showRemoved(app, league);
   }, e => showProblem(root, user, e));
 }
@@ -394,41 +423,59 @@ function showSetup(app) {
   }, e => e.code === 'permission-denied' ? 'The site is already set up, or the security rules aren\'t published yet (SETUP.md, step 6).' : friendly(e));
 }
 
-// ---------- Account menu (header) ----------
+// ---------- Account (the initials at the top right) ----------
+let waitingN = 0;
+function showWaiting() {
+  const b = document.getElementById('acctBtn');
+  if (waitingN) b.dataset.waiting = waitingN; else delete b.dataset.waiting;
+  b.setAttribute('aria-label', waitingN ? `Your account. ${waitingN} waiting to join` : 'Your account');
+}
+/** Managers: how many people are waiting to join. One small read per visit. */
+export async function countWaiting() {
+  try { waitingN = (await getDocs(query(lcol('members'), where('status', '==', 'pending')))).size; showWaiting(); } catch { /* not important enough to say */ }
+}
+
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function setTheme(dark) {
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  document.querySelector('meta[name=theme-color]').content = dark ? '#141414' : '#ffffff';
+  try { localStorage.setItem('cc.theme', dark ? 'dark' : 'light'); } catch { /* private mode */ }
+  dispatchEvent(new Event('cc-theme'));
+}
+
+/** The account sheet's contents (also shown in tests/ui.html). */
+export function accountHtml(me, email, waiting, dark) {
+  const manager = me.role === 'manager' || me.role === 'admin', row = (attr, text, note, cls = '') => `<button type="button" class="acct-row ${cls}" ${attr}>${text}<span>${note}</span></button>`;
+  return `<p><b>${esc(me.name)}</b><br><span class="dim">${esc(email)}</span></p>
+    ${row('data-tab="money"', 'Money', 'Your balance and the prizes', 'first')}
+    ${manager ? row('data-tab="members"', 'Manage', waiting ? `${waiting} waiting to join` : 'Picks, players and invites') : ''}
+    ${row('data-hub', 'Leagues', esc(me.league.name))}
+    ${row(`data-theme-set role="switch" aria-checked="${dark}"`, 'Dark mode', dark ? 'On' : 'Off')}
+    <form class="acct-form" id="nameForm"><label for="acctName">Your name in this league</label>
+      <div><input id="acctName" name="name" value="${esc(me.name)}" autocomplete="name" required><button type="submit" class="btn">Save</button></div><p class="errmsg" hidden></p></form>
+    <button type="button" class="btn wide" data-signout>Sign out</button>`;
+}
+
 function mountAccount(me) {
-  const btn = document.getElementById('acctBtn');
-  const dlg = document.getElementById('acctDlg');
-  if (!btn || !dlg) return;
-  const title = document.getElementById('leagueName');
-  title.textContent = me.league.name;
-  title.title = me.league.name;
-  btn.hidden = false;
+  const btn = document.getElementById('acctBtn'), title = document.getElementById('leagueName');
+  title.textContent = title.title = me.league.name;
   btn.textContent = me.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
-  btn.title = `${me.name} (${ROLE[me.role]})`;
-  document.querySelectorAll('[data-tab="members"]').forEach(t => (t.hidden = !(me.role === 'manager' || me.role === 'admin')));
+  showWaiting();
   btn.onclick = () => {
-    dlg.innerHTML = `
-      <div class="head"><h2>Your account</h2><button type="button" data-close>Close</button></div>
-      <div class="body">
-        <p><b>${esc(me.name)}</b><br><span class="muted">${esc(auth.currentUser?.email || me.email)}</span></p>
-        <p>${ROLE[me.role]} in <b>${esc(me.league.name)}</b></p>
-        <p><button type="button" data-hub>My leagues: switch or start one</button></p>
-        <form id="nameForm" class="authform">
-          <label>Your name in this league<input name="name" value="${esc(me.name)}" required></label>
-          <button type="submit">Save name</button><p class="errmsg" hidden></p>
-        </form>
-        <p><button type="button" class="primary" data-signout>Sign out</button></p>
-      </div>`;
-    dlg.querySelector('[data-close]').onclick = () => dlg.close();
-    wire(dlg);
-    onSubmit(dlg, '#nameForm', async f => {
+    const d = openSheet({ title: `${ROLE[me.role]}, ${me.league.name}`, html: accountHtml(me, auth.currentUser?.email || me.email, waitingN, isDark()) });
+    wire(d);
+    d.querySelector('[data-theme-set]').onclick = e => {
+      const b = e.currentTarget, dark = !isDark();
+      setTheme(dark);
+      b.setAttribute('aria-checked', dark); b.querySelector('span').textContent = dark ? 'On' : 'Off';
+    };
+    onSubmit(d, '#nameForm', async f => {
       const n = cleanName(f.name.value);
       if (!nameOk(n)) return 'Between 2 and 60 characters.';
       await updateDoc(ldoc('members', me.uid), { name: n, updatedAt: serverTimestamp() });
       // The name other players see.
       await updateDoc(ldoc('info', 'roster'), { [`names.${me.uid}`]: n });
-      dlg.close();
+      d.close();
     });
-    dlg.showModal();
   };
 }

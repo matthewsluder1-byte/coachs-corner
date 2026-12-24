@@ -2,7 +2,7 @@
 //
 // Read budget: a week is one read; your own picks are one small query; after a lock, each group's
 // picks are read once per device and then kept in the browser (they can't change after the lock).
-import { doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion, restartConnection } from './fb.js';
+import { db, doc, getDoc, getDocs, setDoc, query, where, serverTimestamp, Timestamp, writeBatch, arrayUnion, restartConnection } from './fb.js';
 import { ldoc, lcol, lcolIn, openLeague } from './league.js';
 import { lockTime, tiebreakerGameId } from './scoring.js';
 

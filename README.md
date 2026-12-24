@@ -242,3 +242,10 @@ These are suggestions: enter them on footballfrenzyonline.com yourself.
 
 The analyst agents are defined in `.claude/agents/`. A Claude Code session started before they existed
 won't see them; `/my-picks` then runs general-purpose agents with the same instructions.
+
+## After changing anything in js/ or css/
+
+Run `npm run stamp`, then commit `index.html` with your change. It gives the app one new version, so phones fetch the
+new files and never mix old and new ones. `npm run test:unit` fails if you forget. If the local site won't load after
+switching branches on Windows, run it once too (it also puts line endings back to what the fingerprints expect).
+`tests/ui.html` shows every state of the Pick tab without signing in.

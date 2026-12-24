@@ -3,6 +3,7 @@ import { tests } from './harness.js';
 import './scoring.test.js';
 import './odds.test.js';
 import './season.test.js';
+import './ui.test.js';
 
 const out = document.getElementById('out');
 let pass = 0, fail = 0;

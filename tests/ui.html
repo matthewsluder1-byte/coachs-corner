@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+  <title>Every state, Coach's Corner</title>
+  <link rel="stylesheet" href="../css/app.css"><link rel="stylesheet" href="../css/style.css">
+  <style>
+    .ctl { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 2px solid var(--ink); }
+    .ctl button { padding: 8px 14px; border: 2px solid var(--ink); font-weight: 700; font-size: .875rem; }
+    #out { max-width: var(--w, 1280px); margin: 0 auto; }
+    .case { border-bottom: 10px solid var(--band); }
+    .case > h2 { padding: 18px 16px 8px; font: 600 .875rem/1.3 Archivo, sans-serif; color: var(--ink-2); word-spacing: 0; }
+    .case .fbar, .case .dock { margin: 8px 12px; max-width: 420px; } .case .dock, .case #pickbar, .case .fbar { display: flex; } .case .dock { display: grid; }
+    .case .day { position: static; } .case .pad { display: none; } .case .need, .case .todo { max-width: 360px; }
+    .case .sheetbox { max-width: 480px; margin: 8px 12px 16px; border-radius: 20px; background: var(--float); box-shadow: var(--raised); }
+    .case .skel { animation: none; } .case .note.saving { animation: none; }
+  </style>
+</head>
+<body>
+  <div class="ctl"><button data-w="360px">360</button><button data-w="390px">390</button><button data-w="1280px">Full</button><button data-dark>Light / dark</button><button data-big>Larger text</button><button data-sheet>Open a sheet</button><button data-ask>Ask something</button></div>
+  <div id="out"></div>
+  <script type="module">
+    // Shows every piece of the Pick tab in every state, with made-up picks and names. No sign-in, nothing saved.
+    import { pickHtml, panelHtml, barHtml, gameSheetHtml, rowHtml, tiebreakHtml } from '../js/pickview.js';
+    import { toastHtml, skeleton, openSheet, ask, esc, sheetHtml } from '../js/ui.js';
+
+    const NOW = Date.parse('2027-09-12T15:20:00Z'), H = 3600e3, iso = t => new Date(t).toISOString();
+    const T = { BUF: ['Bills', '#00338d', '9-2'], KC: ['Chiefs', '#e31837', '8-3'], WSH: ['Commanders', '#5a1414', '4-6-1'], TB: ['Buccaneers', '#bd1c36', '6-5'], NO: ['Saints', '#d3bc8d', '3-8'], TEN: ['Titans', '#4495d2', '2-9'], LV: ['Raiders', '#000000', '5-6'], NYG: ['Giants', '#003c7f', '4-7'], LAR: ['Rams', '#003594', '7-4'], CHI: ['Bears', '#0b1c3a', '8-3'] };
+    const names = { me: 'Pat Player', b: 'Ann Archer', c: 'Bartholomew Featherstonehaugh-Montgomery', d: 'Cy <b>Cole</b>', e: 'Di Dunn' };
+    /** One game: when = hours until it locks; s = [state, away score, home score, detail]. */
+    const game = (id, away, home, when, s = ['pre']) => ({ id, away, home, when, s });
+    function model(list, { picks = {}, tb = null, tbId = '', mgr = null, save = {}, ...over } = {}) {
+      const games = list.map((g, i) => ({ id: g.id, order: i, group: `L${g.when}`, kickoff: iso(NOW + g.when * H), away: g.away, home: g.home, awayName: T[g.away][0], homeName: T[g.home][0] }));
+      const groups = Object.fromEntries(games.map(g => [g.group, { lockAtMs: Date.parse(g.kickoff) }]));
+      const team = (a, score) => ({ abbr: a, name: T[a][0], color: T[a][1], record: T[a][2], score: score ?? null });
+      const events = new Map(list.map(g => { const [state, a, h, detail = ''] = g.s; return [g.id, { id: g.id, date: iso(NOW + g.when * H), state, completed: state === 'post' && detail !== 'Canceled', detail, period: 3, displayClock: '4:12', away: team(g.away, a), home: team(g.home, h), line: { favorite: g.home, spread: 3.5, overUnder: 47.5 }, broadcast: 'CBS' }]; }));
+      const tg = games.find(g => g.id === tbId)?.group ?? null;
+      return { weekNo: 1, now: NOW, warm: true, week: { games, groups, tiebreakGameId: tbId, tiebreakGroup: tg }, events, save, tbNote: '', reveal: {}, names, meId: 'me', copy: null,
+        entry: gid => ({ picks: Object.fromEntries(Object.entries(picks).filter(([id]) => games.find(g => g.id === id)?.group === gid)), tiebreak: gid === tg ? tb : null, mgr: mgr && games.some(g => g.group === gid && mgr.picks[g.id]) ? mgr : null }), ...over };
+    }
+    const row = (g, o) => { const m = model([g], o); return `<div class="games one">${rowHtml(m, m.week.games[0])}</div>`; };
+    const open = game('1', 'BUF', 'KC', 5), live = game('1', 'BUF', 'KC', -2, ['in', 14, 10, '4:12 - 3rd']), done = (a, h, d = 'Final') => game('1', 'BUF', 'KC', -20, ['post', a, h, d]);
+    const P = { picks: { 1: 'BUF' } };
+    const four = [open, game('2', 'WSH', 'TB', 5), game('3', 'NO', 'TEN', 8), game('4', 'LV', 'NYG', 33)];
+    const cases = [
+      ['Open, no pick', row(open)], ['Open, picked', row(open, P)], ['Picked, the other way', row(open, { picks: { 1: 'KC' } })],
+      ['Longest names', row(game('1', 'WSH', 'TB', 5)) + row(game('1', 'WSH', 'TB', 5), { picks: { 1: 'WSH' } }) + row(game('1', 'WSH', 'TB', 5), { picks: { 1: 'TB' } })],
+      ['Light, dark and black teams', row(game('1', 'NO', 'TEN', 5), { picks: { 1: 'NO' } }) + row(game('1', 'NO', 'TEN', 5), { picks: { 1: 'TEN' } }) + row(game('1', 'LV', 'NYG', 5), { picks: { 1: 'LV' } }) + row(game('1', 'LAR', 'CHI', 5), { picks: { 1: 'LAR' } }) + row(game('1', 'LAR', 'CHI', 5), { picks: { 1: 'CHI' } })],
+      ['Saving (shows only if it takes over a second)', row(open, { ...P, save: { 1: 'saving' } })], ['No connection: not saved yet', row(open, { ...P, save: { 1: 'waiting' } })], ['Save failed', row(open, { ...P, save: { 1: 'failed' } })],
+      ['Set by the manager', row(open, { ...P, mgr: { picks: { 1: 'BUF' } } })],
+      ['Locked, picked', row(game('1', 'BUF', 'KC', -.1), P)], ['Locked, no pick', row(game('1', 'BUF', 'KC', -.1))],
+      ['Live, picked', row(live, P) + row(live, { picks: { 1: 'KC' } })], ['Live, no pick', row(live)],
+      ['Right', row(done(27, 20), P)], ['Wrong', row(done(17, 20), P)], ['Tie', row(done(20, 20), P)], ['Final, no pick', row(done(27, 20))], ['Not played', row(done(null, null, 'Canceled'), P)],
+      ['No score feed', row(open, { events: new Map() }) + row(open, { ...P, events: new Map() })],
+      ['A day with everything', pickHtml(model(four, { picks: { 1: 'KC', 3: 'NO' }, tb: 44, tbId: '4', copy: { leagues: [['x', 'Friday Night Picks']] }, mgr: { picks: { 3: 'NO' }, tiebreak: null, atMs: NOW - H } }))],
+      ['Tiebreaker: empty, filled, wrong, locked', [null, 44].map(tb => tiebreakHtml(model(four, { tb, tbId: '4' }), 'x')).join('') + tiebreakHtml(model(four, { tb: 44, tbId: '4', tbNote: 'Not saved: use a whole number, 0 to 200' }), 'y') + tiebreakHtml(model([live], { tb: 41, tbId: '1' }), 'z')],
+      ['Bar: some to pick', barHtml(model(four, { picks: { 1: 'KC' }, tbId: '4' }))], ['Bar: last hour', barHtml(model([game('1', 'BUF', 'KC', .6), game('2', 'WSH', 'TB', .6)], { picks: { 1: 'KC' } }))],
+      ['Bar: only the tiebreaker left', barHtml(model(four.slice(3), { picks: { 4: 'LV' }, tbId: '4' }))], ['Bar: all in (shown once)', barHtml(model([open], P), { allIn: true })],
+      ['Messages', [{ id: 'a', kind: 'normal', text: 'Changed to Chiefs', action: 'Undo' }, { id: 'b', kind: 'trouble', text: "Your last change didn't save.", action: 'Try again' }, { id: 'c', kind: 'trouble', text: "Not saved yet. Keep this page open; it saves when you're back online." }, { id: 'd', kind: 'trouble', text: "The manager just changed these picks, so yours didn't save. Check them.", action: 'OK' }].map(toastHtml).join('')],
+      ['Dock', '<nav class="dock tabs"><button aria-current="page">Pick</button><button>Live</button><button>League</button><button>Season</button></nav>'],
+      ['Panel (computer): some left', panelHtml(model(four, { picks: { 1: 'KC' }, tbId: '4' }))], ['Panel: all in', panelHtml(model([open], P))], ['Panel: save failed', panelHtml(model([open], { ...P, save: { 1: 'failed' } }))], ['Panel: week over', panelHtml(model([done(27, 20)], P))],
+      ['Everyone\'s picks for a game', sheet('Bills at Chiefs', gameSheetHtml(model([live], { ...P, tbId: '1', reveal: { 'L-2': [{ uid: 'me', picks: { 1: 'BUF' }, tiebreak: 41 }, { uid: 'b', picks: { 1: 'KC' }, tiebreak: 50 }, { uid: 'c', picks: { 1: 'KC' }, tiebreak: 44, mgr: { picks: { 1: 'KC' }, tiebreak: 44 } }, { uid: 'd', picks: { 1: 'BUF' } }, { uid: 'e', picks: {} }] } }), '1'))],
+      ['Week not open: player', pickHtml({ week: null, weekNo: 1, now: NOW, notOpen: { manager: false } })],
+      ['Week not open: manager', pickHtml({ week: null, weekNo: 1, now: NOW, notOpen: { manager: true, plan: { games: model(four).week.games, tiebreakGameId: '4', groups: { a: { label: 'Sunday games', lockAtMs: NOW + 5 * H }, b: { label: 'Thursday game', lockAtMs: NOW - 60 * H } } } } })],
+      ['Nothing to show yet', skeleton(2)],
+    ];
+    function sheet(title, html) { return `<div class="sheetbox">${sheetHtml(title, html)}</div>`; }
+    const draw = () => { document.getElementById('out').innerHTML = cases.map(([t, h]) => `<section class="case"><h2>${esc(t)}</h2>${typeof h === 'function' ? h() : h}</section>`).join(''); window.drawn = cases.length; };
+    draw();
+    document.querySelector('.ctl').onclick = async e => {
+      const d = e.target.dataset, root = document.documentElement;
+      if (d.w) root.style.setProperty('--w', d.w);
+      if ('dark' in d) { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; location.hash = root.dataset.theme; location.reload(); }
+      if ('big' in d) root.style.fontSize = root.style.fontSize ? '' : '130%';
+      if ('sheet' in d) openSheet({ title: 'A sheet', html: '<p>Close it with the button, a tap outside, Escape, or the back button.</p>' });
+      if ('ask' in d) e.target.textContent = await ask({ title: 'Replace your picks?', text: "3 of the picks you've already made here will change.", yes: 'Replace them' }) ? 'Said yes' : 'Said no';
+    };
+  </script>
+  <script>if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';</script>
+</body>
+</html>

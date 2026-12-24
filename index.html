@@ -3,59 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Coach's Corner">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Cellipse cx='16' cy='16' rx='11' ry='7' transform='rotate(-35 16 16)' fill='%232fd27a'/%3E%3Cpath d='M11 21l10-10M13 15l4 4M15 13l4 4M17 11l4 4' stroke='%230b0f17' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <meta name="robots" content="noindex, nofollow">
   <title>Coach's Corner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111'/%3E%3Cpath d='M14 9a7 7 0 1 0 0 14M27 9a7 7 0 1 0 0 14' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
   <script>
-    // GitHub Pages lets browsers cache files for 10 minutes, so right after an update a page could
-    // run old code (or a mix of old and new). Load fresh copies every time; the files are small.
-    // Add any new js/ module to this list.
-    (function () {
-      var v = Date.now(), imports = {};
-      ['app', 'espn', 'scoring', 'odds', 'replay', 'season', 'history', 'chart', 'seasonodds', 'auth', 'fb', 'members', 'firebase-config', 'picks', 'pickui', 'manage', 'weekstatus', 'league', 'copypicks', 'money', 'moneydata', 'moneyui', 'results', 'poolweek'].forEach(function (m) {
-        imports[new URL('js/' + m + '.js', location.href).href] = new URL('js/' + m + '.js?v=' + v, location.href).href;
-      });
-      var map = document.createElement('script');
-      map.type = 'importmap';
-      map.textContent = JSON.stringify({ imports: imports });
-      document.head.appendChild(map);
-      var css = document.createElement('link');
-      css.rel = 'stylesheet'; css.href = 'css/style.css?v=' + v;
-      document.head.appendChild(css);
-    })();
+    // Before anything is drawn: light or dark, and whether someone was signed in here last time. If so the page is
+    // uncovered at once and shows what was kept for them (js/keep.js), so a signed-in person never sees the sign-in form.
+    try {
+      if (localStorage.getItem('cc.theme') === 'dark') { document.documentElement.dataset.theme = 'dark'; document.querySelector('meta[name=theme-color]').content = '#141414'; }
+      var q = new URLSearchParams(location.search);
+      if (localStorage.getItem('cc.last') && !q.has('join') && !q.has('setup') && !sessionStorage.getItem('cc.hub') && !sessionStorage.getItem('cc.join')) document.documentElement.className = 'known';
+    } catch (e) { /* private mode */ }
+    // If a file doesn't match this page (the site was updated while an old copy was kept), get the new page, once.
+    window.ccFresh = function () {
+      try { if (Date.now() - (+sessionStorage.getItem('cc.fresh') || 0) < 60000) return; sessionStorage.setItem('cc.fresh', Date.now()); } catch (e) { return; }
+      fetch(location.href, { cache: 'reload' }).then(function (r) { if (r.ok) location.reload(); }).catch(function () { /* offline */ });
+    };
+    addEventListener('error', function (e) { var t = e.target; if (t && /^(SCRIPT|LINK)$/.test(t.tagName) && /\/(js|css)\//.test(t.src || t.href)) window.ccFresh(); }, true);
   </script>
+  <link rel="preload" href="./design/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low">
+  <link rel="preconnect" href="https://a.espncdn.com">
+  <link rel="preconnect" href="https://site.api.espn.com" crossorigin>
+  <!-- files -->
+  <link rel="stylesheet" href="./css/app.css?v=555ee42b52" integrity="sha384-Wo1jOO1mNDucFS4+wxi+Us3klSGJuMzVQ2LRCdZoMGseNGZ+5jlm5e3quUtwtAUL">
+  <link rel="stylesheet" href="./css/style.css?v=555ee42b52" integrity="sha384-IGLOuY/wATNPrDMWdYB1Wa67actnQNHYqX7FuBVITBJs2+g2ZNPGCEtwPVCFrJke">
+  <script type="importmap">{"imports":{"./js/app.js":"./js/app.js?v=555ee42b52","./js/auth.js":"./js/auth.js?v=555ee42b52","./js/chart.js":"./js/chart.js?v=555ee42b52","./js/copypicks.js":"./js/copypicks.js?v=555ee42b52","./js/espn.js":"./js/espn.js?v=555ee42b52","./js/fb.js":"./js/fb.js?v=555ee42b52","./js/firebase-config.js":"./js/firebase-config.js?v=555ee42b52","./js/history.js":"./js/history.js?v=555ee42b52","./js/keep.js":"./js/keep.js?v=555ee42b52","./js/league.js":"./js/league.js?v=555ee42b52","./js/look.js":"./js/look.js?v=555ee42b52","./js/manage.js":"./js/manage.js?v=555ee42b52","./js/members.js":"./js/members.js?v=555ee42b52","./js/moment.js":"./js/moment.js?v=555ee42b52","./js/money.js":"./js/money.js?v=555ee42b52","./js/moneydata.js":"./js/moneydata.js?v=555ee42b52","./js/moneyui.js":"./js/moneyui.js?v=555ee42b52","./js/odds.js":"./js/odds.js?v=555ee42b52","./js/pages.js":"./js/pages.js?v=555ee42b52","./js/picks.js":"./js/picks.js?v=555ee42b52","./js/pickui.js":"./js/pickui.js?v=555ee42b52","./js/pickview.js":"./js/pickview.js?v=555ee42b52","./js/poolweek.js":"./js/poolweek.js?v=555ee42b52","./js/replay.js":"./js/replay.js?v=555ee42b52","./js/results.js":"./js/results.js?v=555ee42b52","./js/scoring.js":"./js/scoring.js?v=555ee42b52","./js/season.js":"./js/season.js?v=555ee42b52","./js/seasonodds.js":"./js/seasonodds.js?v=555ee42b52","./js/state.js":"./js/state.js?v=555ee42b52","./js/ui.js":"./js/ui.js?v=555ee42b52","./js/weekstatus.js":"./js/weekstatus.js?v=555ee42b52"},"integrity":{"./js/app.js?v=555ee42b52":"sha384-f0EN7u9WabDGqSb8KSBwfL5hv4yUyCXWim69xreEULPSN95Rds8krJyg9pehhYnQ","./js/auth.js?v=555ee42b52":"sha384-uBbKAXmea72K5nqBZhcpQJUxxdEraMMw1T5cg64FKfYZ4hw7doDIfGKmpEz0ydgQ","./js/chart.js?v=555ee42b52":"sha384-Ymc2pV0fsq+x5apuT+k6Sx+S06MyGs7RBgzfb55Mfa+rUSr1MK5hWS+m86xCicRB","./js/copypicks.js?v=555ee42b52":"sha384-KjiT9Tl9lXBtDdQHBRI7opFAbJweTawRlct+ssDS257th84PgU40liDbBUUjZuKL","./js/espn.js?v=555ee42b52":"sha384-q9LKRQTJKNOSL/tj75aMQloZM/v+3zn2gBCocf63yMRDogNq8lD/eu+tZjksMDGT","./js/fb.js?v=555ee42b52":"sha384-M3zQojwiUoybedM+Hp51POcEoY/6yd8ZVvft19jBHDH6QF1wgTI8FDi2dZlXdiOU","./js/firebase-config.js?v=555ee42b52":"sha384-yx10B2ujZQDc/XUsucay+5nj63uPsVe2cKzWEO/BC7eindNHwtBqBdBZz5y8xHP1","./js/history.js?v=555ee42b52":"sha384-aw0mPsu3ab1KNEnCcDWi55BgNdQZsUm3XlEEFPvpg9Izjofz5l70K8LUW7BKO12a","./js/keep.js?v=555ee42b52":"sha384-TNLBxIIQP9sbkybGnkwFwbKiBflpbq0zgT+QNb9SuDpqfp8vOkvmibjtqrRqvTt6","./js/league.js?v=555ee42b52":"sha384-NrlWRpMuw1M7EcJl/pUEMORnO1kn5Q3qN7BgvoqBxySuVRccC+hJ7sgQUnotIvEv","./js/look.js?v=555ee42b52":"sha384-cBqIzHzCGvjEd+WnMhzQ2WI0YnWD9LLEWT7VrAyP/sYOZWgN1STVVOOh4oD65NPi","./js/manage.js?v=555ee42b52":"sha384-c2+INZoXB4zZ5Y8ZiY3ylrWbJjIJP8/DbROIZpaqvxQykxSTPlLmnrmngkXFRWW/","./js/members.js?v=555ee42b52":"sha384-p5BTsrtPjEn761IIFPncL3DOgvQbHbAU2n1pNA4a1oVkYSO2uw4bymEjCcR5la2d","./js/moment.js?v=555ee42b52":"sha384-GLD0iEMoMDGnsbF6fMbbwwVL6EV5z2xcqRc52OfzBlZ3qB8K5TGwibP0EMEZQXZR","./js/money.js?v=555ee42b52":"sha384-BlAWDGQ1JIiI2A2gHGafxpDFobAT2mdvnmDwGEgvT5R3zgXTNKX671jl7vkWJdTU","./js/moneydata.js?v=555ee42b52":"sha384-7dmUkq0ka3EtewqoMBLegePKEoDP+e/MLL+41lfyN6lI9sjHXZroDu+kVV+fJSga","./js/moneyui.js?v=555ee42b52":"sha384-+JKWP6njKxIhQpIAeDj1LSTQ/bJ8tc0y0DJLSm19GJUGDxVDZ2FHgqfeq4lY7BZ1","./js/odds.js?v=555ee42b52":"sha384-DKmd9bMCgVwF7CBAVqcczsn0meRvL19gaD4UbWlYqQAYm9IuFYvq3nZcXBTEu/zf","./js/pages.js?v=555ee42b52":"sha384-0fEDFw5TZwdVJfQxvcqvMxDMJKPHX6ydmxRVMGWgD94hdwCI9vyKPTt1P5P0w+Ea","./js/picks.js?v=555ee42b52":"sha384-NRdh9X7mi0HmxVFTlgi3E4U7RuZYdVjxA1yCobIfseiu4y08pfCBJw9xlRqgX51E","./js/pickui.js?v=555ee42b52":"sha384-JDpoxQFyP8HiTzvjYS4omsY0i0LWkYtmKlKwjjtuF1jPk5EuihONLR4BR2fUyV1g","./js/pickview.js?v=555ee42b52":"sha384-F9lZyR6nUZB084z6Ti2UleylqN4nLWWQR2Exg+VQCzff6ypLCZgsbvxau9U/WcAs","./js/poolweek.js?v=555ee42b52":"sha384-fh3VAqbFpPbOzkqg73Ig6tfmUsk37o83eO0CQawaL3ZkI5nLukjVjjCDSxkV4F2R","./js/replay.js?v=555ee42b52":"sha384-FQYTwny7TTv4IzY9k2wtMcXrhsqL41b4LiW2Ujrm3cIWC+cE5qQRkmh22UpZOxdP","./js/results.js?v=555ee42b52":"sha384-neRjxQSumm+IEftg+E/zVl/hk4jPY2QJz27m5swCyduAeS5QvmXRRDc6GzWhmDPk","./js/scoring.js?v=555ee42b52":"sha384-VX+to7MY+pNiiue3idgOP4ICwAShSwyhGdlYfYepTD1c9WyIrammn9hN7rATqad5","./js/season.js?v=555ee42b52":"sha384-1/a9R0jBv47GnCrNE0SudlUsyv3K/nOb9nhohhZGIFcM8jQ7M++1HyAuKWmScJqY","./js/seasonodds.js?v=555ee42b52":"sha384-CT9I9Zo2L7M6/aa7jJlqABHqtxdnkWaffMv64gHC2Hfs8BT+BBbYc4pDyjVz2HhE","./js/state.js?v=555ee42b52":"sha384-0brlKr1pi3NqrnyB5LGeCURQNwY9ivSZ4L/GM40nhmKzRAsqghvRy7ceqsi+VVTA","./js/ui.js?v=555ee42b52":"sha384-fya4nX5jQ8k/0LRByAcNfExuVFmqMgkywRmjGQ/mSsPpXUwf92ww0Sm0yzeZh8MQ","./js/weekstatus.js?v=555ee42b52":"sha384-IENR3yiH17gvFnrFKUPLdX6dMN0SJjxxXTRx0I7gvyxBs7Kws4yRddZl2qQ/Wegw"}}</script>
+  <link rel="modulepreload" href="./js/app.js?v=555ee42b52" integrity="sha384-f0EN7u9WabDGqSb8KSBwfL5hv4yUyCXWim69xreEULPSN95Rds8krJyg9pehhYnQ">
+  <link rel="modulepreload" href="./js/state.js?v=555ee42b52" integrity="sha384-0brlKr1pi3NqrnyB5LGeCURQNwY9ivSZ4L/GM40nhmKzRAsqghvRy7ceqsi+VVTA">
+  <link rel="modulepreload" href="./js/espn.js?v=555ee42b52" integrity="sha384-q9LKRQTJKNOSL/tj75aMQloZM/v+3zn2gBCocf63yMRDogNq8lD/eu+tZjksMDGT">
+  <link rel="modulepreload" href="./js/scoring.js?v=555ee42b52" integrity="sha384-VX+to7MY+pNiiue3idgOP4ICwAShSwyhGdlYfYepTD1c9WyIrammn9hN7rATqad5">
+  <link rel="modulepreload" href="./js/look.js?v=555ee42b52" integrity="sha384-cBqIzHzCGvjEd+WnMhzQ2WI0YnWD9LLEWT7VrAyP/sYOZWgN1STVVOOh4oD65NPi">
+  <link rel="modulepreload" href="./js/ui.js?v=555ee42b52" integrity="sha384-fya4nX5jQ8k/0LRByAcNfExuVFmqMgkywRmjGQ/mSsPpXUwf92ww0Sm0yzeZh8MQ">
+  <link rel="modulepreload" href="./js/keep.js?v=555ee42b52" integrity="sha384-TNLBxIIQP9sbkybGnkwFwbKiBflpbq0zgT+QNb9SuDpqfp8vOkvmibjtqrRqvTt6">
+  <link rel="modulepreload" href="./js/moment.js?v=555ee42b52" integrity="sha384-GLD0iEMoMDGnsbF6fMbbwwVL6EV5z2xcqRc52OfzBlZ3qB8K5TGwibP0EMEZQXZR">
+  <link rel="modulepreload" href="./js/pickview.js?v=555ee42b52" integrity="sha384-F9lZyR6nUZB084z6Ti2UleylqN4nLWWQR2Exg+VQCzff6ypLCZgsbvxau9U/WcAs">
+  <link rel="modulepreload" href="./js/pickui.js?v=555ee42b52" integrity="sha384-JDpoxQFyP8HiTzvjYS4omsY0i0LWkYtmKlKwjjtuF1jPk5EuihONLR4BR2fUyV1g">
+  <link rel="modulepreload" href="./js/copypicks.js?v=555ee42b52" integrity="sha384-KjiT9Tl9lXBtDdQHBRI7opFAbJweTawRlct+ssDS257th84PgU40liDbBUUjZuKL">
+  <link rel="modulepreload" href="./js/auth.js?v=555ee42b52" integrity="sha384-uBbKAXmea72K5nqBZhcpQJUxxdEraMMw1T5cg64FKfYZ4hw7doDIfGKmpEz0ydgQ">
+  <link rel="modulepreload" href="./js/fb.js?v=555ee42b52" integrity="sha384-M3zQojwiUoybedM+Hp51POcEoY/6yd8ZVvft19jBHDH6QF1wgTI8FDi2dZlXdiOU">
+  <link rel="modulepreload" href="./js/firebase-config.js?v=555ee42b52" integrity="sha384-yx10B2ujZQDc/XUsucay+5nj63uPsVe2cKzWEO/BC7eindNHwtBqBdBZz5y8xHP1">
+  <link rel="modulepreload" href="./js/league.js?v=555ee42b52" integrity="sha384-NrlWRpMuw1M7EcJl/pUEMORnO1kn5Q3qN7BgvoqBxySuVRccC+hJ7sgQUnotIvEv">
+  <link rel="modulepreload" href="./js/picks.js?v=555ee42b52" integrity="sha384-NRdh9X7mi0HmxVFTlgi3E4U7RuZYdVjxA1yCobIfseiu4y08pfCBJw9xlRqgX51E">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js" crossorigin>
+  <!-- /files -->
 </head>
-<body class="gated">
+<body class="gated" data-tab="pick">
+  <script>if (document.documentElement.className === 'known') document.body.classList.remove('gated');</script>
   <header class="top">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/><ellipse cx="16" cy="16" rx="11" ry="7" transform="rotate(-35 16 16)"/><path d="M11 21l10-10M13 15l4 4M15 13l4 4M17 11l4 4"/></svg>
-      <span id="leagueName">Coach's Corner</span>
-    </div>
-    <select id="weekSel" aria-label="Week"></select>
-    <span id="status" class="statuspill"></span>
-    <button id="acctBtn" class="acctbtn" type="button" aria-label="Your account" hidden></button>
+    <span class="mark heavy" id="leagueName">Coach's Corner</span>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" data-tab="pick" aria-current="page">Pick</button><button type="button" data-tab="live">Live</button><button type="button" data-tab="grid">League</button><button type="button" data-tab="season">Season</button>
+    </nav>
+    <div class="wk"><h1 id="weekName">&nbsp;</h1><svg viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M1.5 1.5L7 7l5.5-5.5"/></svg><select id="weekSel" aria-label="Choose a week"></select></div>
+    <span id="status" role="status"></span>
+    <button id="acctBtn" class="acct" type="button" aria-label="Your account"></button>
   </header>
-  <div id="gate" class="gate" hidden></div>
+  <div id="gate" class="gate old" hidden></div>
   <div id="replayBar" class="replaybar" hidden></div>
-  <nav class="tabs" aria-label="Sections">
-    <button data-tab="pick" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.5l2.2 2.2L16 9"/><rect x="3.5" y="3.5" width="17" height="17" rx="4"/></svg><span>Pick</span></button>
-    <button data-tab="live"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg><span>Live</span></button>
-    <button data-tab="grid"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Grid</span></button>
-    <button data-tab="season"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M9.5 17h5"/></svg><span>Season</span></button>
-    <button data-tab="money"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.5-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1 1.8 2.8 2.2c1.8.4 2.8 1 2.8 2.2s-1.2 2-2.8 2c-1.3 0-2.4-.5-2.9-1.4M12 6.2v11.6"/></svg><span>Money</span></button>
-    <button data-tab="members" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg><span>Manage</span></button>
-  </nav>
-  <main id="view"><p class="muted">Loading…</p></main>
+  <div class="cols"><main id="view"></main><aside id="panel" class="panel" aria-label="Your week"></aside></div>
+  <div class="dockwrap">
+    <div id="bar"></div>
+    <nav class="dock tabs" aria-label="Sections">
+      <button type="button" data-tab="pick" aria-current="page">Pick</button><button type="button" data-tab="live">Live</button><button type="button" data-tab="grid">League</button><button type="button" data-tab="season">Season</button>
+    </nav>
+  </div>
+  <p id="say" class="vh" role="status"></p>
   <dialog id="card" class="card"></dialog>
-  <dialog id="acctDlg" class="card"></dialog>
-  <script type="module">import './js/app.js';</script>
+  <!-- start -->
+  <script type="module" src="./js/app.js?v=555ee42b52" integrity="sha384-f0EN7u9WabDGqSb8KSBwfL5hv4yUyCXWim69xreEULPSN95Rds8krJyg9pehhYnQ"></script>
+  <!-- /start -->
 </body>
 </html>

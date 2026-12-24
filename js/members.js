@@ -4,6 +4,7 @@ import { getDoc, setDoc, updateDoc, serverTimestamp, newCode, friendly } from '.
 import { ldoc, openLeague, inviteUrl as urlFor } from './league.js';
 import { ROLE } from './auth.js';
 import { FORMER } from './picks.js';
+import { ask } from './ui.js';
 
 /**
  * Keeps info/roster (the names every member can see) in step with approved members.
@@ -123,7 +124,7 @@ export async function renderMembers(v, me, usersPromise) {
       if (await copy(active.map(u => u.email).join(', '))) { e.target.textContent = `Copied ${active.length} emails`; setTimeout(() => (e.target.textContent = "Copy all members' emails"), 2000); }
     };
     v.querySelector('#newInvite').onclick = async () => {
-      if (!confirm('Make a new invite link? The current link will stop working for anyone who hasn\'t signed up yet.')) return;
+      if (!await ask({ title: 'Make a new invite link?', text: "The current link stops working for anyone who hasn't signed up yet.", yes: 'Make a new link' })) return;
       const code = newCode();
       try {
         await updateDoc(ldoc('info', 'invite'), { code, updatedAt: serverTimestamp(), updatedBy: me.uid });
@@ -133,7 +134,7 @@ export async function renderMembers(v, me, usersPromise) {
     v.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
       const u = users.find(x => x.uid === b.dataset.uid);
       const status = b.dataset.act;
-      if (status === 'removed' && u.status === 'active' && !confirm(`Remove ${u.name} from the league? They won't be able to see it or make picks. You can restore them later.`)) return;
+      if (status === 'removed' && u.status === 'active' && !await ask({ title: `Remove ${u.name}?`, text: "They won't be able to see the league or make picks. You can restore them later.", yes: 'Remove' })) return;
       b.disabled = true;
       try {
         await updateDoc(ldoc('members', u.uid), { status, statusBy: me.uid, statusAt: serverTimestamp(), updatedAt: serverTimestamp() });
@@ -146,7 +147,7 @@ export async function renderMembers(v, me, usersPromise) {
     v.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => {
       const u = users.find(x => x.uid === s.dataset.role);
       const role = s.value;
-      if (role === 'admin' && !confirm(`Make ${u.name} a manager too? They could change everyone's roles, including yours. To just get help running the league, choose Co-manager.`)) { s.value = u.role; return; }
+      if (role === 'admin' && !await ask({ title: `Make ${u.name} a manager too?`, text: "They could change everyone's roles, including yours. To just get help running the league, choose Co-manager.", yes: 'Make manager' })) { s.value = u.role; return; }
       try {
         await updateDoc(ldoc('members', u.uid), { role, updatedAt: serverTimestamp() });
         u.role = role; flash = `${u.name} is now a ${ROLE[role]}.`; draw();
