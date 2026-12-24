@@ -26,15 +26,15 @@ beforeEach(async () => {
     const db = c.firestore();
     const people = { admin: ['admin', 'active'], mgr: ['manager', 'active'], p1: ['player', 'active'], p2: ['player', 'active'], pend: ['player', 'pending'], gone: ['player', 'removed'] };
     for (const [uid, [role, status]] of Object.entries(people)) {
-      await setDoc(doc(db, 'users', uid), { name: `${uid} Name`, email: `${uid}@test.com`, role, status, inviteCode: '', provider: 'password', createdAt: new Date() });
+      await setDoc(doc(db, 'leagues/L1/members', uid), { name: `${uid} Name`, email: `${uid}@test.com`, role, status, inviteCode: '', createdAt: new Date() });
     }
-    await setDoc(doc(db, 'settings/roster'), { names: { admin: 'Admin Name', p1: 'Player One', p2: 'Player Two' } });
-    await setDoc(doc(db, 'weeks', WID), weekDoc());
+    await setDoc(doc(db, 'leagues/L1/info/roster'), { names: { admin: 'Admin Name', p1: 'Player One', p2: 'Player Two' } });
+    await setDoc(doc(db, 'leagues/L1/weeks', WID), weekDoc());
     // Player 2 already picked both groups.
-    await setDoc(doc(db, 'weeks', WID, 'entries', 'p2_thu'), { uid: 'p2', group: 'thu', lockAt: PAST, picks: { g1: 'KC' }, tiebreak: null, updatedAt: new Date() });
-    await setDoc(doc(db, 'weeks', WID, 'entries', 'p2_sun'), { uid: 'p2', group: 'sun', lockAt: OPEN, picks: { g2: 'BUF', g3: 'DAL' }, tiebreak: 44, updatedAt: new Date() });
+    await setDoc(doc(db, 'leagues/L1/weeks', WID, 'entries', 'p2_thu'), { uid: 'p2', group: 'thu', lockAt: PAST, picks: { g1: 'KC' }, tiebreak: null, updatedAt: new Date() });
+    await setDoc(doc(db, 'leagues/L1/weeks', WID, 'entries', 'p2_sun'), { uid: 'p2', group: 'sun', lockAt: OPEN, picks: { g2: 'BUF', g3: 'DAL' }, tiebreak: 44, updatedAt: new Date() });
     // Player 1 picked the Thursday game before it locked.
-    await setDoc(doc(db, 'weeks', WID, 'entries', 'p1_thu'), { uid: 'p1', group: 'thu', lockAt: PAST, picks: { g1: 'BAL' }, tiebreak: null, updatedAt: new Date() });
+    await setDoc(doc(db, 'leagues/L1/weeks', WID, 'entries', 'p1_thu'), { uid: 'p1', group: 'thu', lockAt: PAST, picks: { g1: 'BAL' }, tiebreak: null, updatedAt: new Date() });
   });
 });
 
@@ -64,8 +64,8 @@ const entry = (uid, group, over = {}) => ({
 /** Saves picks the way the app does: the entry and its status in one step. */
 function save(uid, group, over = {}, id = `${uid}_${group}`) {
   const db = as(uid), e = entry(uid, group, over), b = writeBatch(db);
-  b.set(doc(db, 'weeks', WID, 'entries', id), e);
-  b.set(doc(db, 'weeks', WID, 'status', id), { uid: e.uid, group: e.group, games: Object.keys(e.picks), tiebreak: e.tiebreak != null, updatedAt: serverTimestamp() });
+  b.set(doc(db, 'leagues/L1/weeks', WID, 'entries', id), e);
+  b.set(doc(db, 'leagues/L1/weeks', WID, 'status', id), { uid: e.uid, group: e.group, games: Object.keys(e.picks), tiebreak: e.tiebreak != null, updatedAt: serverTimestamp() });
   return b.commit();
 }
 
@@ -84,7 +84,7 @@ test('lock: after the lock, a new pick is refused', async () => {
   await assertFails(save('p1', 'thu', { picks: { g1: 'KC' } }));
 });
 test('lock: after the lock, changing an existing pick is refused', async () => {
-  await assertFails(updateDoc(doc(as('p2'), 'weeks', WID, 'entries', 'p2_thu'), { picks: { g1: 'BAL' }, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('p2'), 'leagues/L1/weeks', WID, 'entries', 'p2_thu'), { picks: { g1: 'BAL' }, updatedAt: serverTimestamp() }));
 });
 test('lock: you cannot fake a later lock time for a locked game', async () => {
   await assertFails(save('p1', 'thu', { lockAt: OPEN }));
@@ -100,10 +100,10 @@ test('pick: the save time must be the server\'s, not one you choose', async () =
 });
 test('pick: you cannot save picks as someone else', async () => {
   await assertFails(save('p1', 'sun', {}, 'p2_sun'));
-  await assertFails(setDoc(doc(as('p1'), 'weeks', WID, 'entries', 'p1_sun'), entry('p2', 'sun')));
+  await assertFails(setDoc(doc(as('p1'), 'leagues/L1/weeks', WID, 'entries', 'p1_sun'), entry('p2', 'sun')));
 });
 test('pick: you cannot overwrite another player\'s picks', async () => {
-  await assertFails(updateDoc(doc(as('p1'), 'weeks', WID, 'entries', 'p2_sun'), { picks: { g2: 'NYJ' }, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('p1'), 'leagues/L1/weeks', WID, 'entries', 'p2_sun'), { picks: { g2: 'NYJ' }, updatedAt: serverTimestamp() }));
 });
 test('pick: the entry name must match you and the group', async () => {
   await assertFails(save('p1', 'sun', {}, 'p1_whatever'));
@@ -126,59 +126,59 @@ test('pick: pending and removed members cannot pick', async () => {
   await assertFails(save('gone', 'sun'));
 });
 test('pick: entries can never be deleted', async () => {
-  await assertFails(deleteDoc(doc(as('p2'), 'weeks', WID, 'entries', 'p2_sun')));
-  await assertFails(deleteDoc(doc(as('admin'), 'weeks', WID, 'entries', 'p2_sun')));
+  await assertFails(deleteDoc(doc(as('p2'), 'leagues/L1/weeks', WID, 'entries', 'p2_sun')));
+  await assertFails(deleteDoc(doc(as('admin'), 'leagues/L1/weeks', WID, 'entries', 'p2_sun')));
 });
 
 // ---------- hidden until the lock ----------
 test('hidden: you can always see your own picks', async () => {
-  await assertSucceeds(getDocs(query(collection(as('p2'), 'weeks', WID, 'entries'), where('uid', '==', 'p2'))));
+  await assertSucceeds(getDocs(query(collection(as('p2'), 'leagues/L1/weeks', WID, 'entries'), where('uid', '==', 'p2'))));
 });
 test('hidden: before the lock, nobody can see another player\'s picks', async () => {
-  await assertFails(getDoc(doc(as('p1'), 'weeks', WID, 'entries', 'p2_sun')));
-  await assertFails(getDocs(query(collection(as('p1'), 'weeks', WID, 'entries'), where('group', '==', 'sun'))));
+  await assertFails(getDoc(doc(as('p1'), 'leagues/L1/weeks', WID, 'entries', 'p2_sun')));
+  await assertFails(getDocs(query(collection(as('p1'), 'leagues/L1/weeks', WID, 'entries'), where('group', '==', 'sun'))));
 });
 test('hidden: not even the manager or admin can see picks before the lock', async () => {
-  await assertFails(getDoc(doc(as('mgr'), 'weeks', WID, 'entries', 'p2_sun')));
-  await assertFails(getDoc(doc(as('admin'), 'weeks', WID, 'entries', 'p2_sun')));
+  await assertFails(getDoc(doc(as('mgr'), 'leagues/L1/weeks', WID, 'entries', 'p2_sun')));
+  await assertFails(getDoc(doc(as('admin'), 'leagues/L1/weeks', WID, 'entries', 'p2_sun')));
 });
 test('hidden: you cannot list every entry at once', async () => {
-  await assertFails(getDocs(collection(as('p1'), 'weeks', WID, 'entries')));
+  await assertFails(getDocs(collection(as('p1'), 'leagues/L1/weeks', WID, 'entries')));
 });
 test('reveal: after the lock, every member can see everyone\'s picks for those games', async () => {
-  await assertSucceeds(getDoc(doc(as('p1'), 'weeks', WID, 'entries', 'p2_thu')));
-  const q = query(collection(as('p1'), 'weeks', WID, 'entries'), where('group', '==', 'thu'), where('lockAt', '==', PAST));
+  await assertSucceeds(getDoc(doc(as('p1'), 'leagues/L1/weeks', WID, 'entries', 'p2_thu')));
+  const q = query(collection(as('p1'), 'leagues/L1/weeks', WID, 'entries'), where('group', '==', 'thu'), where('lockAt', '==', PAST));
   await assertSucceeds(getDocs(q));
 });
 test('reveal: pending, removed and signed-out people still cannot see picks', async () => {
-  await assertFails(getDoc(doc(as('pend'), 'weeks', WID, 'entries', 'p2_thu')));
-  await assertFails(getDoc(doc(as('gone'), 'weeks', WID, 'entries', 'p2_thu')));
-  await assertFails(getDoc(doc(as(null), 'weeks', WID, 'entries', 'p2_thu')));
+  await assertFails(getDoc(doc(as('pend'), 'leagues/L1/weeks', WID, 'entries', 'p2_thu')));
+  await assertFails(getDoc(doc(as('gone'), 'leagues/L1/weeks', WID, 'entries', 'p2_thu')));
+  await assertFails(getDoc(doc(as(null), 'leagues/L1/weeks', WID, 'entries', 'p2_thu')));
 });
 
 // ---------- opening a week ----------
 test('week: members can read the week; the manager and admin can open it', async () => {
-  await assertSucceeds(getDoc(doc(as('p1'), 'weeks', WID)));
-  await assertSucceeds(setDoc(doc(as('mgr'), 'weeks', '2027-02'), { ...weekDoc(), week: 2, updatedAt: serverTimestamp() }));
-  await assertSucceeds(setDoc(doc(as('admin'), 'weeks', '2027-03'), { ...weekDoc(), week: 3, updatedAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(as('p1'), 'leagues/L1/weeks', WID)));
+  await assertSucceeds(setDoc(doc(as('mgr'), 'leagues/L1/weeks', '2027-02'), { ...weekDoc(), week: 2, updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'leagues/L1/weeks', '2027-03'), { ...weekDoc(), week: 3, updatedAt: serverTimestamp() }));
 });
 test('week: players cannot open a week or move a lock time', async () => {
-  await assertFails(setDoc(doc(as('p1'), 'weeks', '2027-02'), { ...weekDoc(), week: 2, updatedAt: serverTimestamp() }));
-  await assertFails(updateDoc(doc(as('p1'), 'weeks', WID), { groups: { thu: { lockAt: OPEN, games: ['g1'] } }, updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('p1'), 'leagues/L1/weeks', '2027-02'), { ...weekDoc(), week: 2, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('p1'), 'leagues/L1/weeks', WID), { groups: { thu: { lockAt: OPEN, games: ['g1'] } }, updatedAt: serverTimestamp() }));
 });
 test('week: pending members cannot read it', async () => {
-  await assertFails(getDoc(doc(as('pend'), 'weeks', WID)));
+  await assertFails(getDoc(doc(as('pend'), 'leagues/L1/weeks', WID)));
 });
 
 // ---------- names ----------
 test('roster: members can read everyone\'s names; pending cannot', async () => {
-  await assertSucceeds(getDoc(doc(as('p1'), 'settings/roster')));
-  await assertFails(getDoc(doc(as('pend'), 'settings/roster')));
+  await assertSucceeds(getDoc(doc(as('p1'), 'leagues/L1/info/roster')));
+  await assertFails(getDoc(doc(as('pend'), 'leagues/L1/info/roster')));
 });
 test('roster: you can change your own name, not anyone else\'s', async () => {
-  await assertSucceeds(updateDoc(doc(as('p1'), 'settings/roster'), { 'names.p1': 'Player Uno' }));
-  await assertFails(updateDoc(doc(as('p1'), 'settings/roster'), { 'names.p2': 'Loser' }));
+  await assertSucceeds(updateDoc(doc(as('p1'), 'leagues/L1/info/roster'), { 'names.p1': 'Player Uno' }));
+  await assertFails(updateDoc(doc(as('p1'), 'leagues/L1/info/roster'), { 'names.p2': 'Loser' }));
 });
 test('roster: the manager can update any name', async () => {
-  await assertSucceeds(updateDoc(doc(as('mgr'), 'settings/roster'), { 'names.p2': 'Player Two Jr' }));
+  await assertSucceeds(updateDoc(doc(as('mgr'), 'leagues/L1/info/roster'), { 'names.p2': 'Player Two Jr' }));
 });

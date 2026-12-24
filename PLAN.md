@@ -13,13 +13,16 @@ The tracker keeps running unchanged for the rest of 2026.
 |---|---|
 | Launch | 2027 Week 1. Build and test over the 2026 playoffs and offseason. |
 | Sign-in | Email + password **and** Google, the player chooses. |
-| Roles | **Player**, **Manager** (another person), **Admin** (Matt: everything the manager can do, plus roles and settings). |
+| Leagues | Many separate leagues on one site. Each has its own members, invite link, picks, log and money. Anyone can **ask** to start one; the **site admin (Matt) approves** it, and the person who asked becomes its manager. |
+| Roles | In each league: **Player**, **Co-manager** (helps run it), **Manager** (also changes roles; can be more than one). The site admin approves leagues but can't see inside one they haven't joined. |
+| In two leagues | Separate picks in each, with a button to copy your picks from another league (open games only). |
+| What a manager sets | The league's name and its money. Every league uses the same pick'em rules. |
 | Rules | Same as now: straight up, a missed pick or an NFL tie is wrong. Weekly tiebreaker = closest to the Monday night total (2nd Monday game if two), still tied = split. Season = most correct, tiebreaker = lowest average Monday-total miss. No loser pool. |
 | Locks | Thu/Fri/Sat games lock at kickoff; Sunday and Monday games lock at noon Central Sunday (or at kickoff if earlier). |
 | Manager fixes a pick | Allowed, rarely used, and **always visible**: the pick shows a "set by manager" mark to everyone, the player sees a notice, and every change is logged. |
 | Manager before the lock | Sees **only who has picked** (and which games are missing), not which teams. |
 | Money | A tracker: entry fees, who has paid, the pot, and payouts. No payments are taken in the app. Each player sees **only their own balance plus the pot total**; the manager and admin see everyone. |
-| Payouts | A fixed amount to **each week's winner** (split on ties), and the rest to **season 1st, 2nd and 3rd**. The manager enters the amounts. |
+| Payouts | A fixed amount to **each week's winner** (split on ties), and the rest to **season 1st, 2nd and 3rd**. Each league's manager sets its own amounts. |
 | Joining | **Invite link + approval:** people sign up from the manager's link and wait as "pending" until approved. |
 | Analyst picks | **Left out.** `/my-picks` stays in the 2026 tracker only. |
 | Reminders | A "copy emails of who hasn't picked" button. No automatic emails. |
@@ -56,16 +59,19 @@ disaster on a Sunday. The design keeps well under:
 ## Data (Firestore)
 
 ```
-settings/pool            name, season, entry fee, payout plan, current week
-users/{uid}              name, email, role (player | manager | admin), status (pending | active | left)
-weeks/{season-week}      games [{id, away, home, kickoff, lockAt}], tiebreaker game, opened/finalized
-  entries/{uid-group}    one per player per lock group (e.g. Thursday, Sunday):
-                         picks {gameId: team}, Monday-total guess, lockAt, updatedAt,
-                         mgr { by, at, audit, picks, tiebreak }: what a manager set, if anything
-  status/{uid_group}     which games are picked (never the team), checked against the entry by the rules
-  results                final per-player correct counts, tiebreaker misses, winner(s)
-ledger/{uid}             fee due, payments [{amount, date, note, by}], payouts
-audit/{auto}             every manager-set pick: who, for whom, which games and teams, when (add-only)
+settings/pool              site: name, season, ownerUid (the site admin)
+users/{uid}                your account: name, email, leagues {id: name} (a shortcut list; gives no access)
+requests/{uid}             asking to start a league: leagueName, status (waiting | approved | declined)
+leagues/{lid}              name, season, ownerUid
+  members/{uid}            name, email, role (player | manager = co-manager | admin = manager), status
+  info/invite, info/roster the invite code; every member's name
+  weeks/{season-week}      games [{id, away, home, kickoff, lockAt}], tiebreaker game, opened/finalized
+    entries/{uid_group}    one per player per lock group: picks {gameId: team}, Monday-total guess, lockAt,
+                           mgr { by, at, audit, picks, tiebreak }: what a manager set, if anything
+    status/{uid_group}     which games are picked (never the team), checked against the entry by the rules
+    results                final per-player correct counts, tiebreaker misses, winner(s)
+  audit/{auto}             every manager-set pick: who, for whom, which games and teams, when (add-only)
+  money (phase 4)          settings, fees due, payments, payouts
 ```
 
 ## Phases (I stop after each one so you can test)
@@ -79,8 +85,11 @@ audit/{auto}             every manager-set pick: who, for whom, which games and 
 3. **Manager view.** Who hasn't picked (whole week or some games) with a copy-emails button. Set or fix a
    pick for a player, with the visible mark, the player's notice and the log. Approve or remove players.
    Open the week, refresh kickoff times (flexed games), finalize the week.
-4. **Money tracker.** Entry fee, record payments, who's paid / owes, the pot, weekly winner payouts (split on
-   ties) and season 1st/2nd/3rd from the results.
+   **3b. Leagues (added).** Separate leagues with their own managers, requests to start one, switching between
+   leagues, and copying picks from one to another.
+4. **Money tracker.** Each league's manager sets the entry fee (once or weekly), the weekly prize and the season
+   1st/2nd/3rd prizes (fixed amounts or a share of the pot). Record payments, who's paid / owes, the pot, and
+   payouts from the results (weekly prize split on ties). Every change is logged; players see the current fee and prizes.
 5. **Bring over the tracker pages.** Live, Sweat, Picks grid, Season, the win-% chart and player cards,
    reading from Firestore instead of pasted files. Remove the paste import and the analyst-picks display.
 6. **Launch prep.** A dry run with a few players on 2026 playoff games or a replayed week. Invite everyone

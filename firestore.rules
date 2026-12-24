@@ -3,15 +3,19 @@ rules_version = '2';
 // Coach's Corner security rules. These run on Google's servers, so the web page cannot get around them.
 // Paste this whole file into Firebase console -> Firestore Database -> Rules, then Publish.
 //
-// Phase 1: accounts.
-//   settings/public   { name, setupDone }               any signed-in person (tells the page the pool exists)
-//   settings/pool     { name, season, ownerUid, ... }    active members
-//   settings/invite   { code }                           manager/admin only; checked here when someone joins
-//   users/{uid}       { name, email, role, status, ... } the person themself, plus manager/admin
+// The site
+//   settings/pool     { name, season, ownerUid, ... }    ownerUid is the site admin; made once by the first person
+//   users/{uid}       { name, email, leagues: {lid: name} }  your account, private to you. The leagues list is only
+//                                                         a shortcut for the page: it gives no access to anything.
+//   requests/{uid}    { name, email, leagueName, status, lid }  asking to start a league; the site admin decides
 //
-//   settings/roster   { names: {uid: name} }             active members (one read gives every player's name)
+// Leagues: separate leagues never see each other's members, picks or log.
+//   leagues/{lid}     { name, season, ownerUid, ... }    the name is readable with the league's link; the site admin lists them
+// Everything below is inside leagues/{lid}:
+//   members/{uid}     { name, email, role, status, ... } the person themself, plus the league's managers
+//   info/invite       { code }                           managers only; checked here when someone joins
+//   info/roster       { names: {uid: name} }             active members (one read gives every player's name)
 //
-// Phase 2: picks.
 //   weeks/{season-week}   { season, week, games: [...], groups: {groupId: {lockAt, games: [gameIds], label}},
 //                           tiebreakGameId, tiebreakGroup, ... }        written by manager/admin ("open the week")
 //   weeks/{wid}/entries/{uid_groupId}
@@ -20,7 +24,6 @@ rules_version = '2';
 //     - You write only your own entry, only before its lock (Google's clock), only for that group's games.
 //     - Before the lock, only you can read it. After the lock, every active member can.
 //
-// Phase 3: manager view.
 //   weeks/{wid}/status/{uid_groupId}
 //                         { uid, group, games: [gameIds picked], tiebreak: bool, updatedAt }
 //     Which games someone has picked, never which team. Saved together with the picks, and must match them.
@@ -30,229 +33,272 @@ rules_version = '2';
 //     audit entry in the same save. Neither the player nor the manager can take the mark off.
 //   audit/{id}            { action, by, at, uid, wid, group, entry, picks, tiebreak }  add-only; manager/admin read
 //
-// Roles: player | manager | admin.  Status: pending | active | removed.
-// The very first person to run setup (settings/pool does not exist yet) becomes the admin.
+// Roles in a league: player | manager (co-manager) | admin (the league's manager).  Status: pending | active | removed.
+// The site admin approves new leagues but is not a member of them, so can't see inside a league they haven't joined.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
-    function myUserPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
-    function me() { return get(myUserPath()).data; }
-    function isMember() { return signedIn() && exists(myUserPath()) && me().status == 'active'; }
-    function isManager() { return isMember() && me().role in ['manager', 'admin']; }
-    function isAdmin() { return isMember() && me().role == 'admin'; }
-
-    // True while running the one-time setup batch: no pool yet, and the batch makes this person its owner.
-    function claimingPool() {
-      return signedIn()
-        && !exists(/databases/$(database)/documents/settings/pool)
-        && getAfter(/databases/$(database)/documents/settings/pool).data.ownerUid == request.auth.uid
-        && getAfter(myUserPath()).data.role == 'admin';
-    }
-
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function validName(n) { return n is string && n.size() >= 2 && n.size() <= 60; }
-
-    // ---------- settings ----------
-    match /settings/public {
-      allow read: if signedIn();
-      allow create: if claimingPool()
-        && request.resource.data.keys().hasOnly(['name', 'setupDone'])
-        && request.resource.data.setupDone == true;
-      allow update: if isAdmin() && onlyChanged(['name']);
+    function isSiteAdmin() {
+      return signedIn() && get(/databases/$(database)/documents/settings/pool).data.ownerUid == request.auth.uid;
     }
 
+    // ---------- the site ----------
     match /settings/pool {
-      allow read: if isMember();
-      allow create: if claimingPool()
+      allow get: if signedIn();
+      // One time only: the first person to run setup becomes the site admin.
+      allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['name', 'season', 'ownerUid', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.createdAt == request.time;
-      allow update: if isAdmin()
-        && onlyChanged(['name', 'season', 'updatedAt'])
-        && request.resource.data.updatedAt == request.time;
     }
 
-    match /settings/invite {
-      allow read: if isManager();
-      allow create: if claimingPool()
-        && request.resource.data.keys().hasOnly(['code', 'updatedAt', 'updatedBy'])
-        && request.resource.data.code is string && request.resource.data.code.size() >= 16;
-      allow update: if isManager()
-        && request.resource.data.keys().hasOnly(['code', 'updatedAt', 'updatedBy'])
-        && request.resource.data.code is string && request.resource.data.code.size() >= 16
-        && request.resource.data.updatedBy == request.auth.uid
-        && request.resource.data.updatedAt == request.time;
-    }
-
-    // ---------- users ----------
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isManager());
-
+      allow get: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'status', 'inviteCode', 'provider', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'leagues', 'createdAt', 'updatedAt'])
         && validName(request.resource.data.name)
         && request.resource.data.email == request.auth.token.email
+        && request.resource.data.leagues is map && request.resource.data.leagues.size() <= 30
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn() && request.auth.uid == uid
+        && onlyChanged(['name', 'leagues', 'updatedAt'])
+        && validName(request.resource.data.name)
+        && request.resource.data.leagues is map && request.resource.data.leagues.size() <= 30
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /requests/{uid} {
+      function asking() {
+        return signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'email', 'leagueName', 'status', 'createdAt'])
+          && validName(request.resource.data.name)
+          && validName(request.resource.data.leagueName)
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.createdAt == request.time;
+      }
+      allow get: if signedIn() && (request.auth.uid == uid || isSiteAdmin());
+      allow list: if isSiteAdmin();
+      allow create: if asking();
+      // Asking again after an answer, or the site admin's answer. "Approved" only together with making the league.
+      allow update: if (asking() && resource.data.status != 'waiting')
+        || (isSiteAdmin() && resource.data.status == 'waiting' && (
+              (onlyChanged(['status']) && request.resource.data.status == 'declined')
+              || (onlyChanged(['status', 'lid']) && request.resource.data.status == 'approved'
+                  && !exists(/databases/$(database)/documents/leagues/$(request.resource.data.lid))
+                  && getAfter(/databases/$(database)/documents/leagues/$(request.resource.data.lid)).data.ownerUid == uid)));
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- leagues ----------
+    match /leagues/{lid} {
+      function myMemberPath() { return /databases/$(database)/documents/leagues/$(lid)/members/$(request.auth.uid); }
+      function me() { return get(myMemberPath()).data; }
+      function isMember() { return signedIn() && exists(myMemberPath()) && me().status == 'active'; }
+      function isManager() { return isMember() && me().role in ['manager', 'admin']; }
+      function isAdmin() { return isMember() && me().role == 'admin'; }
+
+      // True only while the site admin is making this league: it doesn't exist yet and will after this save.
+      function makingLeague() {
+        return isSiteAdmin()
+          && !exists(/databases/$(database)/documents/leagues/$(lid))
+          && existsAfter(/databases/$(database)/documents/leagues/$(lid));
+      }
+
+      allow get: if signedIn();
+      allow list: if isSiteAdmin();
+      allow create: if isSiteAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'season', 'ownerUid', 'ownerName', 'createdAt'])
+        && validName(request.resource.data.name)
         && request.resource.data.createdAt == request.time
-        && (
-          // Joining with the current invite code: always a pending player.
-          (request.resource.data.role == 'player' && request.resource.data.status == 'pending'
-            && exists(/databases/$(database)/documents/settings/invite)
-            && request.resource.data.inviteCode == get(/databases/$(database)/documents/settings/invite).data.code)
-          ||
-          // One-time setup: the person creating the pool is its admin.
-          (request.resource.data.role == 'admin' && request.resource.data.status == 'active'
-            && request.resource.data.inviteCode == ''
-            && !exists(/databases/$(database)/documents/settings/pool)
-            && getAfter(/databases/$(database)/documents/settings/pool).data.ownerUid == request.auth.uid)
-        );
-
-      allow update: if signedIn() && request.resource.data.updatedAt == request.time && (
-        // Anyone may change their own display name.
-        (request.auth.uid == uid && onlyChanged(['name', 'updatedAt']) && validName(request.resource.data.name))
-        ||
-        // Manager: approve, remove or restore players (never an admin or themself).
-        (isManager() && request.auth.uid != uid && resource.data.role != 'admin'
-          && onlyChanged(['status', 'statusBy', 'statusAt', 'updatedAt'])
-          && request.resource.data.status in ['pending', 'active', 'removed']
-          && request.resource.data.statusBy == request.auth.uid
-          && request.resource.data.statusAt == request.time)
-        ||
-        // Admin: also change roles, for anyone but themself.
-        (isAdmin() && request.auth.uid != uid
-          && onlyChanged(['role', 'status', 'statusBy', 'statusAt', 'updatedAt'])
-          && request.resource.data.role in ['player', 'manager', 'admin']
-          && request.resource.data.status in ['pending', 'active', 'removed'])
-      );
-
-      allow delete: if isAdmin() && request.auth.uid != uid;
-    }
-
-    // ---------- names everyone can see ----------
-    match /settings/roster {
-      allow read: if isMember();
-      allow create: if (isManager() || claimingPool()) && request.resource.data.keys().hasOnly(['names']);
-      allow update: if request.resource.data.keys().hasOnly(['names']) && (
-        isManager()
-        ||
-        // Anyone active may change their own name, and only their own.
-        (isMember()
-          && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid])
-          && validName(request.resource.data.names[request.auth.uid]))
-      );
-    }
-
-    // ---------- weeks and picks ----------
-    match /weeks/{wid} {
-      allow read: if isMember();
-      allow create, update: if isManager()
-        && request.resource.data.keys().hasOnly(['season', 'week', 'seasonType', 'games', 'groups', 'tiebreakGameId',
-                                                   'tiebreakGroup', 'openedBy', 'openedAt', 'updatedAt'])
-        && request.resource.data.groups is map
-        && request.resource.data.games is list
+        // It always starts with its manager in place.
+        && getAfter(/databases/$(database)/documents/leagues/$(lid)/members/$(request.resource.data.ownerUid)).data.role == 'admin';
+      allow update: if isManager()
+        && onlyChanged(['name', 'updatedAt'])
+        && validName(request.resource.data.name)
         && request.resource.data.updatedAt == request.time;
 
-      match /entries/{eid} {
-        function week() { return get(/databases/$(database)/documents/weeks/$(wid)).data; }
-        function newEntry() { return request.resource.data; }
-        function group() { return week().groups[newEntry().group]; }
-
-        // Your own entries any time; everyone's once that group has locked.
-        allow read: if isMember() && (resource.data.uid == request.auth.uid || resource.data.lockAt <= request.time);
-
-        // What every save must satisfy, whoever makes it.
-        function validSave() {
-          return eid == newEntry().uid + '_' + newEntry().group
-            && newEntry().keys().hasOnly(['uid', 'group', 'lockAt', 'picks', 'tiebreak', 'mgr', 'updatedAt'])
-            && newEntry().group in week().groups
-            && newEntry().lockAt == group().lockAt          // can't claim a later lock than the week says
-            && request.time < group().lockAt                // the server's clock, not the phone's
-            && newEntry().picks is map
-            && newEntry().picks.keys().hasOnly(group().games)
-            && newEntry().updatedAt == request.time
-            && (newEntry().get('tiebreak', null) == null
-                || (newEntry().tiebreak is int && newEntry().tiebreak >= 0 && newEntry().tiebreak <= 200
-                    && newEntry().group == week().tiebreakGroup))
-            // The status the manager sees is saved in the same step.
-            && getAfter(/databases/$(database)/documents/weeks/$(wid)/status/$(eid)).data.updatedAt == request.time;
-        }
-
-        // A manager's save for someone else: marked on the entry, and logged in the same step.
-        function log() { return getAfter(/databases/$(database)/documents/audit/$(newEntry().mgr.audit)).data; }
-        function validManagerSave() {
-          return isManager()
-            && newEntry().uid != request.auth.uid
-            && get(/databases/$(database)/documents/users/$(newEntry().uid)).data.status == 'active'
-            && validSave()
-            && newEntry().mgr.keys().hasOnly(['by', 'at', 'audit', 'picks', 'tiebreak'])
-            && newEntry().mgr.by == request.auth.uid
-            && newEntry().mgr.at == request.time
-            && log().at == request.time && log().by == request.auth.uid
-            && log().uid == newEntry().uid && log().wid == wid && log().entry == eid
-            // Every pick in the log is really on the entry.
-            && newEntry().picks.diff(log().picks).changedKeys().size() == 0
-            && newEntry().picks.diff(log().picks).removedKeys().size() == 0;
-        }
-
-        // Your own picks. A manager's mark has to stay exactly as it was.
-        allow create: if isMember() && newEntry().uid == request.auth.uid && validSave() && !('mgr' in newEntry());
-        allow update: if isMember() && newEntry().uid == request.auth.uid && validSave()
-          && newEntry().get('mgr', null) == resource.data.get('mgr', null);
-
-        // Manager, first picks for this player in this group: only what the log says.
-        allow create: if validManagerSave()
-          && newEntry().picks.keys().hasOnly(log().picks.keys())
-          && newEntry().get('tiebreak', null) == log().tiebreak
-          && newEntry().mgr.get('picks', {}) == log().picks
-          && newEntry().mgr.get('tiebreak', null) == log().tiebreak;
-
-        // Manager, adding to or changing existing picks: nothing changes that isn't in the log, and old marks stay.
-        allow update: if validManagerSave()
-          && newEntry().picks.diff(resource.data.picks).affectedKeys().hasOnly(log().picks.keys())
-          && newEntry().get('tiebreak', null) == (log().tiebreak != null ? log().tiebreak : resource.data.get('tiebreak', null))
-          && newEntry().mgr.get('picks', {}).diff(resource.data.get(['mgr', 'picks'], {})).affectedKeys().hasOnly(log().picks.keys())
-          && newEntry().mgr.get('picks', {}).diff(log().picks).changedKeys().size() == 0
-          && newEntry().mgr.get('picks', {}).diff(log().picks).removedKeys().size() == 0
-          && newEntry().mgr.get('tiebreak', null) == (log().tiebreak != null ? log().tiebreak : resource.data.get(['mgr', 'tiebreak'], null));
-
-        allow delete: if false;
+      match /info/invite {
+        allow get: if isManager();
+        allow create: if makingLeague()
+          && request.resource.data.keys().hasOnly(['code', 'updatedAt', 'updatedBy'])
+          && request.resource.data.code is string && request.resource.data.code.size() >= 16;
+        allow update: if isManager()
+          && request.resource.data.keys().hasOnly(['code', 'updatedAt', 'updatedBy'])
+          && request.resource.data.code is string && request.resource.data.code.size() >= 16
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
       }
 
-      // Which games each person has picked (never the teams).
-      match /status/{sid} {
-        function newStatus() { return request.resource.data; }
-        function entry() { return getAfter(/databases/$(database)/documents/weeks/$(wid)/entries/$(sid)).data; }
-
-        allow read: if isManager() || (isMember() && resource.data.uid == request.auth.uid);
-
-        // Only together with a save of the matching entry (whose own rule decides who may do that), and it must agree with it.
-        allow create, update: if isMember()
-          && newStatus().keys().hasOnly(['uid', 'group', 'games', 'tiebreak', 'updatedAt'])
-          && newStatus().updatedAt == request.time
-          && entry().updatedAt == request.time
-          && newStatus().uid == entry().uid
-          && newStatus().group == entry().group
-          && newStatus().games is list
-          && newStatus().games.size() == entry().picks.size()
-          && newStatus().games.toSet() == entry().picks.keys().toSet()
-          && newStatus().get('tiebreak', false) == (entry().get('tiebreak', null) != null);
-
-        allow delete: if false;
+      match /info/roster {
+        allow get: if isMember();
+        allow create: if (isManager() || makingLeague()) && request.resource.data.keys().hasOnly(['names']);
+        allow update: if request.resource.data.keys().hasOnly(['names']) && (
+          isManager()
+          ||
+          // Anyone active may change their own name, and only their own.
+          (isMember()
+            && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid])
+            && validName(request.resource.data.names[request.auth.uid]))
+        );
       }
-    }
 
-    // ---------- log of manager changes ----------
-    match /audit/{aid} {
-      allow read: if isManager();
-      allow create: if isManager()
-        && request.resource.data.keys().hasOnly(['action', 'by', 'at', 'uid', 'wid', 'group', 'entry', 'picks', 'tiebreak'])
-        && request.resource.data.action == 'setPicks'
-        && request.resource.data.by == request.auth.uid
-        && request.resource.data.at == request.time
-        && request.resource.data.picks is map
-        // Only alongside the change it describes.
-        && getAfter(/databases/$(database)/documents/weeks/$(request.resource.data.wid)/entries/$(request.resource.data.entry)).data.mgr.audit == aid;
-      allow update, delete: if false;
+      match /members/{uid} {
+        allow read: if isManager() || (signedIn() && request.auth.uid == uid);
+
+        // Joining with this league's current invite code: always a pending player.
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'status', 'inviteCode', 'createdAt'])
+          && validName(request.resource.data.name)
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.role == 'player' && request.resource.data.status == 'pending'
+          && request.resource.data.inviteCode == get(/databases/$(database)/documents/leagues/$(lid)/info/invite).data.code;
+
+        // The new league's manager, put in place by the site admin when making the league.
+        allow create: if makingLeague()
+          && getAfter(/databases/$(database)/documents/leagues/$(lid)).data.ownerUid == uid
+          && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'status', 'inviteCode', 'createdAt'])
+          && validName(request.resource.data.name)
+          && request.resource.data.role == 'admin' && request.resource.data.status == 'active';
+
+        allow update: if signedIn() && request.resource.data.updatedAt == request.time && (
+          // Anyone may change their own display name.
+          (request.auth.uid == uid && onlyChanged(['name', 'updatedAt']) && validName(request.resource.data.name))
+          ||
+          // Co-manager: approve, remove or restore players (never the league's manager or themself).
+          (isManager() && request.auth.uid != uid && resource.data.role != 'admin'
+            && onlyChanged(['status', 'statusBy', 'statusAt', 'updatedAt'])
+            && request.resource.data.status in ['pending', 'active', 'removed']
+            && request.resource.data.statusBy == request.auth.uid
+            && request.resource.data.statusAt == request.time)
+          ||
+          // The league's manager: also change roles, for anyone but themself.
+          (isAdmin() && request.auth.uid != uid
+            && onlyChanged(['role', 'status', 'statusBy', 'statusAt', 'updatedAt'])
+            && request.resource.data.role in ['player', 'manager', 'admin']
+            && request.resource.data.status in ['pending', 'active', 'removed'])
+        );
+
+        allow delete: if isAdmin() && request.auth.uid != uid;
+      }
+
+      // ---------- weeks and picks ----------
+      match /weeks/{wid} {
+        allow read: if isMember();
+        allow create, update: if isManager()
+          && request.resource.data.keys().hasOnly(['season', 'week', 'seasonType', 'games', 'groups', 'tiebreakGameId',
+                                                     'tiebreakGroup', 'openedBy', 'openedAt', 'updatedAt'])
+          && request.resource.data.groups is map
+          && request.resource.data.games is list
+          && request.resource.data.updatedAt == request.time;
+
+        match /entries/{eid} {
+          function week() { return get(/databases/$(database)/documents/leagues/$(lid)/weeks/$(wid)).data; }
+          function newEntry() { return request.resource.data; }
+          function group() { return week().groups[newEntry().group]; }
+
+          // Your own entries any time; everyone's once that group has locked.
+          allow read: if isMember() && (resource.data.uid == request.auth.uid || resource.data.lockAt <= request.time);
+
+          // What every save must satisfy, whoever makes it.
+          function validSave() {
+            return eid == newEntry().uid + '_' + newEntry().group
+              && newEntry().keys().hasOnly(['uid', 'group', 'lockAt', 'picks', 'tiebreak', 'mgr', 'updatedAt'])
+              && newEntry().group in week().groups
+              && newEntry().lockAt == group().lockAt          // can't claim a later lock than the week says
+              && request.time < group().lockAt                // the server's clock, not the phone's
+              && newEntry().picks is map
+              && newEntry().picks.keys().hasOnly(group().games)
+              && newEntry().updatedAt == request.time
+              && (newEntry().get('tiebreak', null) == null
+                  || (newEntry().tiebreak is int && newEntry().tiebreak >= 0 && newEntry().tiebreak <= 200
+                      && newEntry().group == week().tiebreakGroup))
+              // The status the manager sees is saved in the same step.
+              && getAfter(/databases/$(database)/documents/leagues/$(lid)/weeks/$(wid)/status/$(eid)).data.updatedAt == request.time;
+          }
+
+          // A manager's save for someone else: marked on the entry, and logged in the same step.
+          function log() { return getAfter(/databases/$(database)/documents/leagues/$(lid)/audit/$(newEntry().mgr.audit)).data; }
+          function validManagerSave() {
+            return isManager()
+              && newEntry().uid != request.auth.uid
+              && get(/databases/$(database)/documents/leagues/$(lid)/members/$(newEntry().uid)).data.status == 'active'
+              && validSave()
+              && newEntry().mgr.keys().hasOnly(['by', 'at', 'audit', 'picks', 'tiebreak'])
+              && newEntry().mgr.by == request.auth.uid
+              && newEntry().mgr.at == request.time
+              && log().at == request.time && log().by == request.auth.uid
+              && log().uid == newEntry().uid && log().wid == wid && log().entry == eid
+              // Every pick in the log is really on the entry.
+              && newEntry().picks.diff(log().picks).changedKeys().size() == 0
+              && newEntry().picks.diff(log().picks).removedKeys().size() == 0;
+          }
+
+          // Your own picks. A manager's mark has to stay exactly as it was.
+          allow create: if isMember() && newEntry().uid == request.auth.uid && validSave() && !('mgr' in newEntry());
+          allow update: if isMember() && newEntry().uid == request.auth.uid && validSave()
+            && newEntry().get('mgr', null) == resource.data.get('mgr', null);
+
+          // Manager, first picks for this player in this group: only what the log says.
+          allow create: if validManagerSave()
+            && newEntry().picks.keys().hasOnly(log().picks.keys())
+            && newEntry().get('tiebreak', null) == log().tiebreak
+            && newEntry().mgr.get('picks', {}) == log().picks
+            && newEntry().mgr.get('tiebreak', null) == log().tiebreak;
+
+          // Manager, adding to or changing existing picks: nothing changes that isn't in the log, and old marks stay.
+          allow update: if validManagerSave()
+            && newEntry().picks.diff(resource.data.picks).affectedKeys().hasOnly(log().picks.keys())
+            && newEntry().get('tiebreak', null) == (log().tiebreak != null ? log().tiebreak : resource.data.get('tiebreak', null))
+            && newEntry().mgr.get('picks', {}).diff(resource.data.get(['mgr', 'picks'], {})).affectedKeys().hasOnly(log().picks.keys())
+            && newEntry().mgr.get('picks', {}).diff(log().picks).changedKeys().size() == 0
+            && newEntry().mgr.get('picks', {}).diff(log().picks).removedKeys().size() == 0
+            && newEntry().mgr.get('tiebreak', null) == (log().tiebreak != null ? log().tiebreak : resource.data.get(['mgr', 'tiebreak'], null));
+
+          allow delete: if false;
+        }
+
+        // Which games each person has picked (never the teams).
+        match /status/{sid} {
+          function newStatus() { return request.resource.data; }
+          function entry() { return getAfter(/databases/$(database)/documents/leagues/$(lid)/weeks/$(wid)/entries/$(sid)).data; }
+
+          allow read: if isManager() || (isMember() && resource.data.uid == request.auth.uid);
+
+          // Only together with a save of the matching entry (whose own rule decides who may do that), and it must agree with it.
+          allow create, update: if isMember()
+            && newStatus().keys().hasOnly(['uid', 'group', 'games', 'tiebreak', 'updatedAt'])
+            && newStatus().updatedAt == request.time
+            && entry().updatedAt == request.time
+            && newStatus().uid == entry().uid
+            && newStatus().group == entry().group
+            && newStatus().games is list
+            && newStatus().games.size() == entry().picks.size()
+            && newStatus().games.toSet() == entry().picks.keys().toSet()
+            && newStatus().get('tiebreak', false) == (entry().get('tiebreak', null) != null);
+
+          allow delete: if false;
+        }
+      }
+
+      // ---------- log of manager changes ----------
+      match /audit/{aid} {
+        allow read: if isManager();
+        allow create: if isManager()
+          && request.resource.data.keys().hasOnly(['action', 'by', 'at', 'uid', 'wid', 'group', 'entry', 'picks', 'tiebreak'])
+          && request.resource.data.action == 'setPicks'
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time
+          && request.resource.data.picks is map
+          // Only alongside the change it describes.
+          && getAfter(/databases/$(database)/documents/leagues/$(lid)/weeks/$(request.resource.data.wid)/entries/$(request.resource.data.entry)).data.mgr.audit == aid;
+        allow update, delete: if false;
+      }
     }
 
     // Everything else is closed until a later phase opens it.

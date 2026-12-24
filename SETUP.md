@@ -52,20 +52,27 @@ I connect this folder to the new repository and push it. Then, in the repository
 **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder `/ (root)` → Save.**
 A minute or two later the site is at **https://matthewsluder1-byte.github.io/coachs-corner/**.
 
-## 8. Become the admin
+## 8. Become the site admin
 
 1. Open **https://matthewsluder1-byte.github.io/coachs-corner/?setup** (note the `?setup`).
-2. Sign in (Google or create an email account), then click **Create the pool**. You're now the admin.
+2. Sign in (Google or create an email account), then click **Set up the site**. You're now the site admin.
    This works only once: after that, the setup screen never shows again.
+3. Under **Start a league**, name your league and click **Create league**. You're its manager.
 
 ## 9. Try joining as a player
 
-1. Open the **Members** tab → **Copy** the invite link.
+1. Open the **Manage** tab → **Copy** the invite link.
 2. In a private/incognito window (or on your phone), open the link and sign up with a *different* email.
-   You'll see "waiting for approval".
-3. Back in your own window, reload **Members** → **Approve**. The other window opens the app by itself.
+   You'll see that the manager needs to approve you.
+3. Back in your own window, reload **Manage** → **Approve**. The other window opens the league by itself.
 
-Later, the manager gets made a **Manager** on the Members tab (admins see a role menu next to each person).
+To let someone help run your league, choose **Co-manager** next to their name on the Manage tab.
+
+## 10. Other people's leagues
+
+1. They sign in at the site, open **Start a league**, type a name and click **Ask to start it**.
+2. You open your initials (top right) → **My leagues**. Requests are at the bottom: **Approve** or **Decline**.
+3. They sign in again and their league is there, with its own invite link on its Manage tab.
 
 ## Keeping an eye on the free limits
 

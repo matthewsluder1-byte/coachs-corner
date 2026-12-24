@@ -26,9 +26,9 @@ beforeEach(async () => {
     const db = c.firestore();
     const people = { admin: ['admin', 'active'], mgr: ['manager', 'active'], p1: ['player', 'active'], p2: ['player', 'active'], pend: ['player', 'pending'], gone: ['player', 'removed'] };
     for (const [uid, [role, status]] of Object.entries(people)) {
-      await setDoc(doc(db, 'users', uid), { name: `${uid} Name`, email: `${uid}@test.com`, role, status, inviteCode: '', provider: 'password', createdAt: new Date() });
+      await setDoc(doc(db, 'leagues/L1/members', uid), { name: `${uid} Name`, email: `${uid}@test.com`, role, status, inviteCode: '', createdAt: new Date() });
     }
-    await setDoc(doc(db, 'weeks', WID), {
+    await setDoc(doc(db, 'leagues/L1/weeks', WID), {
       season: 2027, week: 1, seasonType: 2,
       games: [{ id: 'g1', group: 'thu' }, { id: 'g2', group: 'sun' }, { id: 'g3', group: 'sun' }, { id: 'g4', group: 'sat' }],
       groups: {
@@ -43,8 +43,8 @@ beforeEach(async () => {
 
 const as = uid => uid ? env.authenticatedContext(uid, { email: `${uid}@test.com` }).firestore() : env.unauthenticatedContext().firestore();
 const lockOf = g => (g === 'thu' ? PAST : OPEN);
-const E = (db, id) => doc(db, 'weeks', WID, 'entries', id);
-const ST = (db, id) => doc(db, 'weeks', WID, 'status', id);
+const E = (db, id) => doc(db, 'leagues/L1/weeks', WID, 'entries', id);
+const ST = (db, id) => doc(db, 'leagues/L1/weeks', WID, 'status', id);
 
 /** A player's own save, as the app does it. */
 function own(uid, group, picks, { tiebreak = null, mgr, status = {} } = {}) {
@@ -63,7 +63,7 @@ function setFor(by, uid, group, picks, { tiebreak = null, mark = {}, noMark = fa
     ...(noMark ? {} : { mgr: { by, at: serverTimestamp(), audit: aid, picks, ...(tiebreak != null ? { tiebreak } : {}), ...mark } }),
   }, { merge: true });
   b.set(ST(db, id), { uid, group, games: arrayUnion(...Object.keys(picks)), ...(tiebreak != null ? { tiebreak: true } : {}), updatedAt: serverTimestamp() }, { merge: true });
-  if (!noLog) b.set(doc(db, 'audit', aid), { action: 'setPicks', by, at: serverTimestamp(), uid, wid: WID, group, entry: id, picks, tiebreak, ...log });
+  if (!noLog) b.set(doc(db, 'leagues/L1/audit', aid), { action: 'setPicks', by, at: serverTimestamp(), uid, wid: WID, group, entry: id, picks, tiebreak, ...log });
   return b.commit();
 }
 
@@ -76,8 +76,8 @@ async function stored(id) {
 // ---------- status: who has picked, never what ----------
 test('status: the manager and admin can see which games everyone has picked', async () => {
   await assertSucceeds(own('p1', 'sun', { g2: 'BUF' }));
-  await assertSucceeds(getDocs(collection(as('mgr'), 'weeks', WID, 'status')));
-  await assertSucceeds(getDocs(collection(as('admin'), 'weeks', WID, 'status')));
+  await assertSucceeds(getDocs(collection(as('mgr'), 'leagues/L1/weeks', WID, 'status')));
+  await assertSucceeds(getDocs(collection(as('admin'), 'leagues/L1/weeks', WID, 'status')));
 });
 test('status: it never contains a team', async () => {
   await assertFails(own('p1', 'sun', { g2: 'BUF' }, { status: { picks: { g2: 'BUF' } } }));
@@ -93,7 +93,7 @@ test('status: players see only their own', async () => {
   await assertSucceeds(own('p1', 'sun', { g2: 'BUF' }));
   await assertSucceeds(getDoc(ST(as('p1'), 'p1_sun')));
   await assertFails(getDoc(ST(as('p2'), 'p1_sun')));
-  await assertFails(getDocs(collection(as('p2'), 'weeks', WID, 'status')));
+  await assertFails(getDocs(collection(as('p2'), 'leagues/L1/weeks', WID, 'status')));
 });
 test('status: it has to match the picks (no claiming games you did not pick)', async () => {
   await assertFails(own('p1', 'sun', { g2: 'BUF' }, { status: { games: ['g2', 'g3'] } }));
@@ -126,7 +126,7 @@ test('manager: a tiebreaker-only change keeps the picks, and a later pick keeps 
     b.set(E(db, 'p1_sun'), { uid: 'p1', group: 'sun', lockAt: OPEN, ...(games.length ? { picks } : {}), updatedAt: serverTimestamp(), ...(tb != null ? { tiebreak: tb } : {}),
       mgr: { by: 'mgr', at: serverTimestamp(), audit: aid, ...(games.length ? { picks } : {}), ...(tb != null ? { tiebreak: tb } : {}) } }, { merge: true });
     b.set(ST(db, 'p1_sun'), { uid: 'p1', group: 'sun', games: arrayUnion(...games), updatedAt: serverTimestamp(), ...t }, { merge: true });
-    b.set(doc(db, 'audit', aid), { action: 'setPicks', by: 'mgr', at: serverTimestamp(), uid: 'p1', wid: WID, group: 'sun', entry: 'p1_sun', picks, tiebreak: tb });
+    b.set(doc(db, 'leagues/L1/audit', aid), { action: 'setPicks', by: 'mgr', at: serverTimestamp(), uid: 'p1', wid: WID, group: 'sun', entry: 'p1_sun', picks, tiebreak: tb });
     return b.commit();
   };
   await assertSucceeds(change('t1', {}, 44));
@@ -196,14 +196,14 @@ test('mark: the player cannot remove, change or invent it', async () => {
 // ---------- log ----------
 test('log: only the manager and admin can read it', async () => {
   await assertSucceeds(setFor('mgr', 'p1', 'sun', { g2: 'BUF' }));
-  await assertSucceeds(getDocs(query(collection(as('admin'), 'audit'), where('wid', '==', WID))));
-  await assertSucceeds(getDocs(query(collection(as('mgr'), 'audit'), where('wid', '==', WID))));
-  await assertFails(getDocs(query(collection(as('p1'), 'audit'), where('wid', '==', WID))));
+  await assertSucceeds(getDocs(query(collection(as('admin'), 'leagues/L1/audit'), where('wid', '==', WID))));
+  await assertSucceeds(getDocs(query(collection(as('mgr'), 'leagues/L1/audit'), where('wid', '==', WID))));
+  await assertFails(getDocs(query(collection(as('p1'), 'leagues/L1/audit'), where('wid', '==', WID))));
 });
 test('log: nobody can edit, delete or fake an entry', async () => {
   await assertSucceeds(setFor('mgr', 'p1', 'sun', { g2: 'BUF' }));
   const id = `a${n}`;
-  await assertFails(updateDoc(doc(as('mgr'), 'audit', id), { picks: {} }));
-  await assertFails(deleteDoc(doc(as('admin'), 'audit', id)));
-  await assertFails(setDoc(doc(as('mgr'), 'audit', 'fake'), { action: 'setPicks', by: 'mgr', at: serverTimestamp(), uid: 'p1', wid: WID, group: 'sun', entry: 'p1_sun', picks: { g3: 'DAL' }, tiebreak: null }));
+  await assertFails(updateDoc(doc(as('mgr'), 'leagues/L1/audit', id), { picks: {} }));
+  await assertFails(deleteDoc(doc(as('admin'), 'leagues/L1/audit', id)));
+  await assertFails(setDoc(doc(as('mgr'), 'leagues/L1/audit', 'fake'), { action: 'setPicks', by: 'mgr', at: serverTimestamp(), uid: 'p1', wid: WID, group: 'sun', entry: 'p1_sun', picks: { g3: 'DAL' }, tiebreak: null }));
 });

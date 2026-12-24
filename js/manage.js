@@ -3,7 +3,8 @@
 //
 // Read budget: one visit reads the members list, one status per person per lock group, and the week's log.
 // It does not reload by itself; there is a Refresh button.
-import { db, getDocs, collection, friendly } from './fb.js';
+import { getDocs, updateDoc, serverTimestamp, friendly } from './fb.js';
+import { lcol, ldoc, openLeague } from './league.js';
 import { loadWeek, loadStatus, loadAudit, setPicksFor } from './picks.js';
 import { weekStatus, nextLock } from './weekstatus.js';
 import { renderMembers, copy } from './members.js';
@@ -15,7 +16,7 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 /** c = { season, week, me } */
 export function renderManage(v, c) {
   v.innerHTML = '<div id="mgWeek"></div><div id="mgMembers"></div>';
-  const users = getDocs(collection(db, 'users')).then(s => s.docs.map(d => ({ uid: d.id, ...d.data() })));
+  const users = getDocs(lcol('members')).then(s => s.docs.map(d => ({ uid: d.id, ...d.data() })));
   renderMembers(v.querySelector('#mgMembers'), c.me, users);
   renderWeek(v.querySelector('#mgWeek'), c, users);
 }
@@ -25,7 +26,7 @@ async function renderWeek(box, c, usersPromise) {
   let users, week, status, audit, flash = '';
   const load = async fresh => {
     [users, week, status, audit] = await Promise.all([
-      fresh ? getDocs(collection(db, 'users')).then(s => s.docs.map(d => ({ uid: d.id, ...d.data() }))) : usersPromise,
+      fresh ? getDocs(lcol('members')).then(s => s.docs.map(d => ({ uid: d.id, ...d.data() }))) : usersPromise,
       loadWeek(c.season, c.week), loadStatus(c.season, c.week), loadAudit(c.season, c.week),
     ]);
   };

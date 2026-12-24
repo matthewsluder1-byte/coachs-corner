@@ -1085,7 +1085,9 @@ async function saveImport() {
 
 // Nothing loads until the person is signed in and an active member (js/auth.js).
 gate(me => { S.me = me; init(); }, me => {
+  const same = S.me.role === me.role && S.me.name === me.name;
   S.me = me;
-  if (S.tab === 'members' && me.role === 'player') S.tab = 'live';
+  if (same) return;
+  if (S.tab === 'members' && me.role === 'player') S.tab = 'pick';
   render();
 });

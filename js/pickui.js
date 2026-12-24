@@ -2,8 +2,9 @@
 // - Tap a team; it saves by itself a moment later ("Saving…" -> "Saved").
 // - Each lock group (Thursday game; Sunday + Monday games) shows its deadline and locks on the server's clock.
 // - After a group locks, everyone's picks for it are shown under each game.
-// - Manager/admin: if the week isn't open yet, a preview of the games and lock times, and an "Open week" button.
+// - Managers: if the week isn't open yet, a preview of the games and lock times, and an "Open week" button.
 import { planWeek, openWeek, loadWeek, loadMyEntries, saveEntry, revealGroup, loadRoster, weekId } from './picks.js';
+import { planCopy } from './copypicks.js';
 import { friendly, db, disableNetwork, enableNetwork } from './fb.js';
 
 async function restartConnection() {
@@ -36,6 +37,7 @@ function fresh(wid) {
   return {
     wid, loading: false, err: '', week: null, mine: {}, pending: {}, timers: {}, status: {}, msg: {},
     reveal: {}, revealTry: {}, revealFails: {}, roster: null, opening: false,
+    copyMsg: null, copying: false,
   };
 }
 
@@ -88,6 +90,38 @@ function choose(gameId, team) {
   st.pending[g] = { picks: { ...c.picks, [gameId]: team }, tiebreak: c.tiebreak, mgr: c.mgr };
   queueSave(g, 450);
   draw();
+}
+
+/** Copies my picks for this week from another league I'm in (open games only), then saves as usual. */
+async function copyFrom(lid) {
+  const wid = st.wid, name = ctx.me.leagues[lid];
+  st.copying = true; st.copyMsg = null; draw();
+  try {
+    const from = await loadMyEntries(ctx.season, ctx.week, ctx.me.uid, lid);
+    if (st.wid !== wid) return;
+    const plan = planCopy(st.week, { ...st.mine, ...st.pending }, from);
+    const n = plan.added + plan.replaced;
+    if (!n && !plan.tiebreak) st.copyMsg = { text: Object.keys(from).length ? `Nothing to copy: your open picks already match ${name}.` : `You have no picks in ${name} for this week.` };
+    else if (!plan.replaced || confirm(`This replaces ${plan.replaced} of the picks you've already made here with the ones from ${name}. Go ahead?`)) {
+      for (const [g, e] of Object.entries(plan.groups)) { st.pending[g] = e; queueSave(g, 0); }
+      st.copyMsg = { ok: true, text: `Copied ${[n ? `${n} ${n === 1 ? 'pick' : 'picks'}` : '', plan.tiebreak ? 'your tiebreaker' : ''].filter(Boolean).join(' and ')} from ${name}.` };
+    }
+  } catch (e) {
+    if (st.wid !== wid) return;
+    st.copyMsg = { text: e.code === 'permission-denied' ? `Couldn't copy: you're not an active member of ${name}.` : friendly(e) };
+  }
+  st.copying = false;
+  draw();
+}
+
+function copyHtml() {
+  const others = Object.entries(ctx.me.leagues || {}).filter(([id]) => id !== ctx.me.league.id);
+  if (!others.length || !Object.keys(st.week.groups).some(k => !isLocked(k))) return '';
+  return `<div class="pk-copy">
+      ${others.length > 1 ? `<select id="copyFrom" aria-label="League to copy from">${others.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('')}</select>` : ''}
+      <button type="button" id="copyBtn" data-only="${esc(others[0][0])}" ${st.copying ? 'disabled' : ''}>${st.copying ? 'Copying…' : others.length > 1 ? 'Copy picks from this league' : `Copy my picks from ${esc(others[0][1])}`}</button>
+      ${st.copyMsg ? `<p class="${st.copyMsg.ok ? 'okmsg' : 'muted'} small" role="status">${esc(st.copyMsg.text)}</p>` : ''}
+    </div>`;
 }
 
 function setTiebreak(raw) {
@@ -226,6 +260,7 @@ function html() {
         ${openMissing || tbMissing ? `<p class="pk-need">Still to do: ${[openMissing ? `${openMissing} ${openMissing === 1 ? 'game' : 'games'}` : '', tbMissing ? 'the tiebreaker' : ''].filter(Boolean).join(' and ')}.</p>`
           : picked === total ? '<p class="okmsg small">All picks in. You can change them until each lock.</p>' : ''}
       </div>
+      ${copyHtml()}
       ${mgrNoticeHtml(groups, games)}
       ${groups.map(([k, g]) => `
         <section class="pk-group">
@@ -282,12 +317,12 @@ function gameHtml(game, ev, k) {
     const by = t => rev.filter(e => e.picks[game.id] === t);
     const none = rev.filter(e => !e.picks[game.id]);
     const names = list => list.map(e => esc(st.roster?.[e.uid] || 'Player') + (byMgr(e, game.id) ? MARK : '')).sort().join(', ') || '<span class="muted">nobody</span>';
-    pool = `<details class="pk-pool"><summary>Pool: ${esc(game.away)} ${by(game.away).length} · ${esc(game.home)} ${by(game.home).length}${none.length ? ` · ${none.length} no pick` : ''}</summary>
+    pool = `<details class="pk-pool"><summary>League: ${esc(game.away)} ${by(game.away).length} · ${esc(game.home)} ${by(game.home).length}${none.length ? ` · ${none.length} no pick` : ''}</summary>
       <p><b>${esc(game.away)}:</b> ${names(by(game.away))}</p><p><b>${esc(game.home)}:</b> ${names(by(game.home))}</p>
       ${tb ? `<p><b>Tiebreak guesses:</b> ${rev.filter(e => e.tiebreak != null).sort((a, b) => a.tiebreak - b.tiebreak).map(e => `${esc(st.roster?.[e.uid] || 'Player')} ${e.tiebreak}${e.mgr?.tiebreak === e.tiebreak ? MARK : ''}`).join(', ') || 'none'}</p>` : ''}
     </details>`;
   } else if (locked) {
-    pool = '<p class="muted small">Loading the pool\'s picks…</p>';
+    pool = '<p class="muted small">Loading the league\'s picks…</p>';
   }
 
   return `
@@ -325,7 +360,7 @@ function notOpenHtml() {
       <p>Tiebreaker: <b>${esc(tbGame ? `${tbGame.awayName} at ${tbGame.homeName}` : '?')}</b>, ${tbGame ? esc(fmtKick(tbGame.kickoff)) : ''}</p>
       ${past.length ? '<p class="warn">Some lock times have already passed, so nobody could pick those games.</p>' : ''}
       <p><button type="button" class="primary" id="openWeek" ${st.opening ? 'disabled' : ''}>${st.opening ? 'Opening…' : `Open week ${ctx.week} for picks`}</button></p>
-      <p class="muted small">Only you and the ${ctx.me.role === 'admin' ? 'manager' : 'admin'} see this. Players see "not open yet" until you open it.</p>
+      <p class="muted small">Only managers see this. Players see "not open yet" until you open it.</p>
       <p id="openMsg" class="errmsg" hidden></p>
     </section>`;
 }
@@ -338,6 +373,8 @@ function wire() {
     tb.onblur = () => { const g = st.week?.tiebreakGroup; if (g && st.pending[g]) { clearTimeout(st.timers[g]); flush(g); } };
   }
   view.querySelectorAll('[data-retry]').forEach(b => b.onclick = () => { const g = b.dataset.retry; st.pending[g] ||= cur(g); flush(g); });
+  const cb = view.querySelector('#copyBtn');
+  if (cb) cb.onclick = () => copyFrom(view.querySelector('#copyFrom')?.value || cb.dataset.only);
   const ob = view.querySelector('#openWeek');
   if (ob) ob.onclick = async () => {
     st.opening = true; draw();
