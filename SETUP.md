@@ -78,3 +78,17 @@ To let someone help run your league, choose **Co-manager** next to their name on
 
 Firebase console → Firestore Database → **Usage** shows reads per day. The free limit is 50,000 reads a day;
 Coach's Corner is designed to stay well under it (see PLAN.md, "The read budget").
+
+## The clean address: coachscorner.web.app
+
+Firebase Hosting serves the same files at **https://coachscorner.web.app**. It is on the free plan: don't upgrade to Blaze for it.
+
+1. Firebase console -> **Hosting** -> set up the site with the ID **`coachscorner`**.
+2. **Authentication -> Settings -> Authorized domains -> Add domain** -> `coachscorner.web.app` (Google sign-in fails without it).
+3. **Project settings -> Service accounts -> Generate new private key**. Then in GitHub: this repository -> **Settings ->
+   Secrets and variables -> Actions -> New repository secret**, name `FIREBASE_SERVICE_ACCOUNT`, and paste the whole file in.
+   Delete the downloaded file. Never put it in this folder: this repository is public.
+
+After that, every push to `main` runs the unit tests and updates the site (`.github/workflows/deploy.yml`). To run it
+without a push: **Actions -> Update the site -> Run workflow**. From this computer instead: `npx firebase login` once,
+then `npm run deploy`. Neither one touches the Firestore rules; those are still pasted in by hand (step 6).

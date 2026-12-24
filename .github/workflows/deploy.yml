@@ -1,0 +1,29 @@
+# Puts the site on https://coachscorner.web.app after each push to main, once the unit tests pass.
+# Hosting only: it never changes the Firestore rules. Setup is in SETUP.md ("The clean address").
+name: Update the site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:unit
+      - name: Update coachscorner.web.app
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::notice::Not updated: add the FIREBASE_SERVICE_ACCOUNT secret first (see SETUP.md)."; exit 0; fi
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json"
+          printf '%s' "$KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx --yes firebase-tools@15.37.0 deploy --only hosting --project coachs-corner-a3fdf --non-interactive
