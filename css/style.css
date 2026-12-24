@@ -519,3 +519,28 @@ button.primary:disabled { opacity: .6; cursor: default; }
 .lgreq .acts { display: flex; gap: 8px; }
 .pk-copy { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pk-copy p { margin: 0; flex-basis: 100%; }
+
+/* ---------- Money ---------- */
+.tabs button[hidden] { display: none; }
+.mo-wrap { display: grid; gap: 14px; }
+.mo-wrap > *, .mo-card { min-width: 0; }
+.mo-wrap .mg-head h2, .mo-wrap .mo-mgr { margin: 0; }
+.mo-mgr { padding-top: 10px; }
+.mo-wrap .mg-head .acts { display: flex; gap: 8px; }
+.mo-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.mo-card h3 { margin-top: 0; }
+.mo-card p { margin: 8px 0; }
+.mo-card summary { cursor: pointer; font-weight: 600; }
+.mo-card form { margin-top: 14px; }
+.mo-big { font-size: 20px; }
+.mo-ok { color: var(--ok); } .mo-bad { color: var(--bad); } .mo-warn { color: var(--warn); }
+.mo-plan { margin: 10px 0 0; display: grid; gap: 8px; }
+.mo-plan > div { display: flex; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+.mo-plan dt { color: var(--muted); } .mo-plan dd { margin: 0; text-align: right; font-weight: 600; }
+.mo-line { display: flex; gap: 10px; align-items: baseline; overflow-wrap: anywhere; }
+.mo-line > :first-child { flex: none; }
+.mo-line button { margin-left: auto; flex: none; }
+.mo-line.dim { opacity: .6; }
+.mo-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mo-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.authform select { width: 100%; padding: 11px 12px; font-size: 16px; border-radius: 10px; }

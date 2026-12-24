@@ -33,6 +33,19 @@ rules_version = '2';
 //     audit entry in the same save. Neither the player nor the manager can take the mark off.
 //   audit/{id}            { action, by, at, uid, wid, group, entry, picks, tiebreak }  add-only; manager/admin read
 //
+// Phase 4: money. Every amount is a whole number of cents. {season} is the year, e.g. 2027.
+//   money/{season}    { settings: {feeType, fee, weekly, prizeType, first, second, third}, by, at, log }   members read
+//   ledger/{id}       { uid, season, type: payment|payout|adjust, amount, note, by, at, undoes? }
+//                         Add-only, written by managers. A player reads only their own. A mistake is taken back with
+//                         an "undo" entry (id undo_{id}, same amount with the sign turned round), once at most.
+//   pot/{season}      { in, out, last }   running totals every member can see. They move only together with a ledger
+//                         entry, and by exactly its amount.
+//   results/{rid}     { season, week, players: {uid: {correct, miss}}, winners, total, prize, shares: {uid: cents}, by, at, log }
+//                         rid = {season-week}, saved by a manager after the week locks, or {season}-season for the
+//                         season prizes. Members read. The numbers come from the manager's page: rules can't add up scores.
+//   moneylog/{id}     { action: settings|result, season, by, at, settings | rid + shares }   add-only; managers read
+//                         Every change to money/ and results/ needs one that says the same thing, in the same save.
+//
 // Roles in a league: player | manager (co-manager) | admin (the league's manager).  Status: pending | active | removed.
 // The site admin approves new leagues but is not a member of them, so can't see inside a league they haven't joined.
 
@@ -297,6 +310,99 @@ service cloud.firestore {
           && request.resource.data.picks is map
           // Only alongside the change it describes.
           && getAfter(/databases/$(database)/documents/leagues/$(lid)/weeks/$(request.resource.data.wid)/entries/$(request.resource.data.entry)).data.mgr.audit == aid;
+        allow update, delete: if false;
+      }
+
+      // ---------- money ----------
+      function cents(n) { return n is int && n >= 0 && n <= 100000000; }
+      function stamped(d) { return d.by == request.auth.uid && d.at == request.time; }
+      function logLine(id) { return getAfter(/databases/$(database)/documents/leagues/$(lid)/moneylog/$(id)).data; }
+
+      match /money/{season} {
+        function s() { return request.resource.data.settings; }
+        allow get: if isMember();
+        allow create, update: if isManager()
+          && request.resource.data.keys().hasOnly(['settings', 'by', 'at', 'log'])
+          && stamped(request.resource.data)
+          && s().keys().hasOnly(['feeType', 'fee', 'weekly', 'prizeType', 'first', 'second', 'third'])
+          && s().feeType in ['season', 'week'] && s().prizeType in ['fixed', 'percent']
+          && cents(s().fee) && cents(s().weekly) && cents(s().first) && cents(s().second) && cents(s().third)
+          && (s().prizeType == 'fixed' || s().first + s().second + s().third <= 100)
+          && logLine(request.resource.data.log).at == request.time
+          && logLine(request.resource.data.log).action == 'settings'
+          && string(logLine(request.resource.data.log).season) == season
+          && logLine(request.resource.data.log).settings == s();
+      }
+
+      match /ledger/{id} {
+        function e() { return request.resource.data; }
+        function original() { return get(/databases/$(database)/documents/leagues/$(lid)/ledger/$(e().undoes)).data; }
+        allow read: if isManager() || (isMember() && resource.data.uid == request.auth.uid);
+        allow create: if isManager()
+          && e().keys().hasOnly(['uid', 'season', 'type', 'amount', 'note', 'by', 'at', 'undoes'])
+          && stamped(e())
+          && e().season is int
+          && e().type in ['payment', 'payout', 'adjust']
+          && e().amount is int && e().amount != 0 && e().amount >= -100000000 && e().amount <= 100000000
+          && e().note is string && e().note.size() <= 200
+          && exists(/databases/$(database)/documents/leagues/$(lid)/members/$(e().uid))
+          // The pot moves in the same step.
+          && getAfter(/databases/$(database)/documents/leagues/$(lid)/pot/$(string(e().season))).data.last == id
+          && ('undoes' in e()
+            ? id == 'undo_' + e().undoes
+              && !('undoes' in original())
+              && original().uid == e().uid && original().type == e().type && original().season == e().season
+              && e().amount == -original().amount
+            : e().type == 'adjust' || e().amount > 0);
+        allow update, delete: if false;
+      }
+
+      match /pot/{season} {
+        function p() { return request.resource.data; }
+        function entry() { return getAfter(/databases/$(database)/documents/leagues/$(lid)/ledger/$(p().last)).data; }
+        function moves(paidIn, paidOut) {
+          return isManager()
+            && p().keys().hasOnly(['in', 'out', 'last'])
+            && !exists(/databases/$(database)/documents/leagues/$(lid)/ledger/$(p().last))
+            && string(entry().season) == season
+            && p()['in'] == paidIn + (entry().type == 'payment' ? entry().amount : 0)
+            && p().out == paidOut + (entry().type == 'payout' ? entry().amount : 0);
+        }
+        allow get: if isMember();
+        allow create: if moves(0, 0);
+        allow update: if moves(resource.data['in'], resource.data.out);
+      }
+
+      match /results/{rid} {
+        function r() { return request.resource.data; }
+        function week() { return get(/databases/$(database)/documents/leagues/$(lid)/weeks/$(rid)).data; }
+        allow read: if isMember();
+        allow create, update: if isManager()
+          && r().keys().hasOnly(['season', 'week', 'players', 'winners', 'total', 'prize', 'shares', 'by', 'at', 'log'])
+          && stamped(r())
+          && r().season is int && r().players is map && r().winners is list && r().shares is map && cents(r().prize)
+          && (rid == string(r().season) + '-season'
+              || (rid.matches('^' + string(r().season) + '-[0-9][0-9]$')
+                  && week().groups[week().tiebreakGroup].lockAt <= request.time))
+          && logLine(r().log).at == request.time
+          && logLine(r().log).action == 'result'
+          && logLine(r().log).season == r().season
+          && logLine(r().log).rid == rid
+          && logLine(r().log).shares == r().shares;
+        allow delete: if false;
+      }
+
+      match /moneylog/{id} {
+        function m() { return request.resource.data; }
+        allow read: if isManager();
+        allow create: if isManager()
+          && m().keys().hasOnly(['action', 'season', 'by', 'at', 'settings', 'rid', 'shares'])
+          && stamped(m())
+          // Only alongside the change it describes.
+          && ((m().action == 'settings'
+                && getAfter(/databases/$(database)/documents/leagues/$(lid)/money/$(string(m().season))).data.log == id)
+              || (m().action == 'result'
+                && getAfter(/databases/$(database)/documents/leagues/$(lid)/results/$(m().rid)).data.log == id));
         allow update, delete: if false;
       }
     }

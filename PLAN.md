@@ -69,9 +69,12 @@ leagues/{lid}              name, season, ownerUid
     entries/{uid_group}    one per player per lock group: picks {gameId: team}, Monday-total guess, lockAt,
                            mgr { by, at, audit, picks, tiebreak }: what a manager set, if anything
     status/{uid_group}     which games are picked (never the team), checked against the entry by the rules
-    results                final per-player correct counts, tiebreaker misses, winner(s)
   audit/{auto}             every manager-set pick: who, for whom, which games and teams, when (add-only)
-  money (phase 4)          settings, fees due, payments, payouts
+  money/{season}           entry fee and prizes, set by the managers
+  ledger/{id}              payments, payouts, fee adjustments and undos (add-only; a player sees only their own)
+  pot/{season}             money in and prizes out, kept in step with the ledger by the rules
+  results/{week or season} right picks, Monday misses, winners and prize shares; season prizes
+  moneylog/{id}            every change to the fee, prizes or results (add-only)
 ```
 
 ## Phases (I stop after each one so you can test)
@@ -91,7 +94,8 @@ leagues/{lid}              name, season, ownerUid
    1st/2nd/3rd prizes (fixed amounts or a share of the pot). Record payments, who's paid / owes, the pot, and
    payouts from the results (weekly prize split on ties). Every change is logged; players see the current fee and prizes.
 5. **Bring over the tracker pages.** Live, Sweat, Picks grid, Season, the win-% chart and player cards,
-   reading from Firestore instead of pasted files. Remove the paste import and the analyst-picks display.
+   reading from Firestore instead of pasted files. Remove the paste import code and the analyst-picks display
+   (the Import tab is already gone; Sweat, Picks and Season are hidden until this phase).
 6. **Launch prep.** A dry run with a few players on 2026 playoff games or a replayed week. Invite everyone
    for 2027. Write the README (setup, weekly routine for the manager, every assumption, and what breaks if
    ESPN changes).

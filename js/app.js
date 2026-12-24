@@ -15,6 +15,7 @@ import { seasonOdds, calibrate } from './seasonodds.js';
 import { gate } from './auth.js';
 import { renderManage } from './manage.js';
 import { renderPick } from './pickui.js';
+import { renderMoney } from './moneyui.js';
 
 const S = {
   config: null, roster: [], index: null,
@@ -47,7 +48,8 @@ async function init() {
   S.savedRoster = S.roster;
   try {
     const b = await fetchScoreboard();
-    S.season = b.season; S.currentWeek = b.week;
+    S.season = b.season; S.seasonType = b.seasonType;
+    S.currentWeek = b.seasonType === 3 ? 18 : b.seasonType === 2 ? b.week : 1;   // playoffs: the last week; before the season: the first
   } catch (e) {
     S.season = S.config.season; S.currentWeek = 1; S.feedError = e.message;
   }
@@ -148,8 +150,8 @@ async function refresh() {
     S.feedError = e.message;
     setStatus(`Score feed error: ${e.message}`);
   }
-  // Manage reads the whole members list, so score refreshes don't redraw it; changing the week does.
-  const idle = S.tab === 'import' || (S.tab === 'members' && S.managed === `${S.season}|${S.week}`);
+  // Manage and Money read a lot and hold forms, so score refreshes don't redraw them; changing the week does.
+  const idle = S.tab === 'import' || (['members', 'money'].includes(S.tab) && S.managed === `${S.season}|${S.week}`);
   if (!idle) render();
   schedule();
 }
@@ -171,6 +173,7 @@ function render() {
   else if (S.tab === 'picks') v.innerHTML = renderPicks();
   else if (S.tab === 'season') renderSeason(v);
   else if (S.tab === 'sweat') renderSweat(v);
+  else if (S.tab === 'money') { S.managed = `${S.season}|${S.week}`; renderMoney(v, { season: S.season, week: S.week, seasonType: S.seasonType, currentWeek: S.currentWeek, me: S.me }); }
   else if (S.tab === 'members') { if (S.me?.role === 'manager' || S.me?.role === 'admin') { S.managed = `${S.season}|${S.week}`; renderManage(v, { season: S.season, week: S.week, me: S.me }); } else { S.tab = 'live'; render(); return; } }
   else renderImport(v);
   if (S.tab === 'live') loadHistory();
@@ -282,7 +285,7 @@ function renderLive() {
       ${modelHtml(e.id, res)}
     </article>`;
   });
-  const note = S.weekData ? '' : `<p class="note">No picks saved for week ${S.week}. Use <b>Import</b> to paste the grid.</p>`;
+  const note = '';
   const hist = S.weekData ? `<section class="histbox"><h3>Chance to win week ${S.week}</h3><div id="histChart">${S.hist && S.histKey.startsWith(`${S.week}|`) ? histChartHtml() : '<p class="muted small">Working out the week so far…</p>'}</div></section>` : '';
   const nLive = S.board.events.filter(e => e.state === 'in').length;
   return `${note}${renderOddsCard()}${hist}

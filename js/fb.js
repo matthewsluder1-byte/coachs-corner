@@ -8,7 +8,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocs, collection, writeBatch, setDoc, updateDoc, onSnapshot, serverTimestamp,
-  query, where, Timestamp, deleteDoc, connectFirestoreEmulator, disableNetwork, enableNetwork, arrayUnion,
+  query, where, Timestamp, deleteDoc, connectFirestoreEmulator, disableNetwork, enableNetwork, arrayUnion, increment,
 } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -36,7 +36,7 @@ export {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, updateProfile,
   doc, getDoc, getDocs, collection, writeBatch, setDoc, updateDoc, onSnapshot, serverTimestamp,
-  query, where, Timestamp, deleteDoc, disableNetwork, enableNetwork, arrayUnion,
+  query, where, Timestamp, deleteDoc, disableNetwork, enableNetwork, arrayUnion, increment,
 };
 
 /** A random invite code (URL-safe, 22 characters). */
